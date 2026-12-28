@@ -3,15 +3,16 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { AsyncResult, Atom, AtomRpc } from "effect/reactivity";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
-import { kindTitles } from "../shared/domain.ts";
 import type {
   Item,
   ItemKey,
   ItemState,
+  Kind,
   Overview,
   SetupEvent,
   TrackedFile,
 } from "../shared/domain.ts";
+import { toGroups } from "../shared/groups.ts";
 import { DotRpcs, rpcPath, tokenHeader } from "../shared/rpc.ts";
 
 const token =
@@ -33,33 +34,20 @@ export class DotClient extends AtomRpc.Service<DotClient>()(
   }
 ) {}
 
-/** Everything that can be selected in the list. */
+/** Anything a list can show and the side panel can explain. */
 export type Entry =
-  | {
-      readonly type: "item";
-      readonly id: string;
-      readonly group: string;
-      readonly item: Item;
-    }
-  | {
-      readonly type: "file";
-      readonly id: string;
-      readonly group: string;
-      readonly file: TrackedFile;
-    }
-  | {
-      readonly type: "other";
-      readonly id: string;
-      readonly group: string;
-      readonly name: string;
-    };
+  | { readonly type: "item"; readonly id: string; readonly item: Item }
+  | { readonly type: "file"; readonly id: string; readonly file: TrackedFile }
+  | { readonly type: "other"; readonly id: string; readonly name: string };
+
+export type ItemEntry = Extract<Entry, { readonly type: "item" }>;
 
 export const itemId = ({ kind, name }: ItemKey) => `${kind} ${name}`;
 
 export const entryName = (entry: Entry) => {
   switch (entry.type) {
     case "item": {
-      return entry.item.name;
+      return entry.item.title;
     }
     case "file": {
       return entry.file.path;
@@ -73,15 +61,23 @@ export const entryName = (entry: Entry) => {
   }
 };
 
-export const entryAbout = (entry: Entry) =>
-  entry.type === "item" ? entry.item.about || entry.item.note : "";
-
-/** Calls that change something name this key, so the overview is loaded again. */
+/** Calls that change something name these keys, so what they changed is loaded again. */
 export const overviewKeys = ["overview"];
+export const networkKeys = ["network"];
 
 export const overviewAtom = DotClient.query("Overview", undefined, {
   reactivityKeys: overviewKeys,
 }).pipe(Atom.keepAlive);
+
+export const networkAtom = DotClient.query("Network", undefined, {
+  reactivityKeys: networkKeys,
+}).pipe(Atom.keepAlive);
+
+export const iconsAtom = Atom.map(
+  DotClient.query("Icons", undefined).pipe(Atom.keepAlive),
+  (result) =>
+    AsyncResult.getOrElse(result, (): Readonly<Record<string, string>> => ({}))
+);
 
 /** Also tells the server that a page is open; it stops soon after this ends. */
 export const syncAtom = DotClient.runtime
@@ -106,25 +102,18 @@ const toEntries = (
     section.items.map((item): Entry => {
       const id = itemId(item);
       const state = decisions[id] ?? item.state;
-      return {
-        group: kindTitles[section.kind],
-        id,
-        item: { ...item, state },
-        type: "item",
-      };
+      return { id, item: { ...item, state }, type: "item" };
     })
   ),
-  ...overview.files.map((file): Entry => ({
-    file,
-    group: "Files",
-    id: `file ${file.path}`,
-    type: "file",
-  })),
   ...overview.otherApps.map((name): Entry => ({
-    group: "Other apps",
     id: `other ${name}`,
     name,
     type: "other",
+  })),
+  ...overview.files.map((file): Entry => ({
+    file,
+    id: `file ${file.path}`,
+    type: "file",
   })),
 ];
 
@@ -135,69 +124,76 @@ export const entriesAtom = Atom.make((get): readonly Entry[] =>
   })
 );
 
-export type View = "decide" | "all" | "files";
-export const viewAtom = Atom.make<View>("decide").pipe(Atom.keepAlive);
+export const itemsAtom = Atom.map(entriesAtom, (entries) =>
+  entries.flatMap((entry) => (entry.type === "item" ? [entry.item] : []))
+);
+export const groupsAtom = Atom.map(itemsAtom, toGroups);
+export const missingAtom = Atom.map(itemsAtom, (items) =>
+  items.filter((item) => item.state === "missing")
+);
+
+/** The pages in the sidebar. A kind is the list of that kind. */
+export type Page = "today" | "machines" | "files" | "other" | Kind;
+export const pageAtom = Atom.make<Page>("today").pipe(Atom.keepAlive);
 export const searchAtom = Atom.make("").pipe(Atom.keepAlive);
 
-export const inView = (entry: Entry, view: View) => {
-  switch (view) {
-    case "decide": {
-      return entry.type === "item" && entry.item.state === "unlisted";
+const isOnPage = (entry: Entry, page: Page) => {
+  switch (entry.type) {
+    case "item": {
+      return entry.item.kind === page;
     }
-    case "files": {
-      return entry.type === "file";
+    case "file": {
+      return page === "files";
     }
-    case "all": {
-      return entry.type !== "file";
+    case "other": {
+      return page === "other";
     }
     default: {
-      return view satisfies never;
+      return entry satisfies never;
     }
   }
 };
 
-const matches = (entry: Entry, search: string) =>
-  `${entryName(entry)} ${entryAbout(entry)} ${entry.group}`
-    .toLowerCase()
-    .includes(search.trim().toLowerCase());
-
-export const countAtom = Atom.family((view: View) =>
-  Atom.map(
-    entriesAtom,
-    (entries) => entries.filter((entry) => inView(entry, view)).length
+export const pageEntriesAtom = Atom.family((page: Page) =>
+  Atom.map(entriesAtom, (entries) =>
+    entries.filter((entry) => isOnPage(entry, page))
   )
 );
 
-export const visibleAtom = Atom.make((get): readonly Entry[] => {
-  const view = get(viewAtom);
-  const search = get(searchAtom);
-  return get(entriesAtom).filter(
-    (entry) => inView(entry, view) && matches(entry, search)
-  );
+const searchText = (entry: Entry) =>
+  entry.type === "item"
+    ? `${entry.item.title} ${entry.item.name} ${entry.item.about} ${entry.item.note}`
+    : entryName(entry);
+
+/** Names that start with the search come first, then other names, then descriptions. */
+export const foundAtom = Atom.make((get): readonly Entry[] => {
+  const search = get(searchAtom).trim().toLowerCase();
+  const rank = (entry: Entry) => {
+    const name = entryName(entry).toLowerCase();
+    if (name.startsWith(search)) {
+      return 0;
+    }
+    return name.includes(search) ? 1 : 2;
+  };
+  return get(entriesAtom)
+    .filter((entry) => searchText(entry).toLowerCase().includes(search))
+    .toSorted((a, b) => rank(a) - rank(b));
 });
 
-/** What the user clicked last. It may be gone from the list by now. */
-export const clickedAtom = Atom.make<string | undefined>(undefined).pipe(
+/** The entry the side panel shows. */
+export const openIdAtom = Atom.make<string | undefined>(undefined).pipe(
   Atom.keepAlive
 );
-
-export const selectedAtom = Atom.make((get): Entry | undefined => {
-  const visible = get(visibleAtom);
-  const clicked = get(clickedAtom);
-  return visible.find((entry) => entry.id === clicked) ?? visible[0];
+export const openEntryAtom = Atom.make((get) => {
+  const id = get(openIdAtom);
+  return get(entriesAtom).find((entry) => entry.id === id);
 });
-
-export const missingAtom = Atom.map(entriesAtom, (entries) =>
-  entries.flatMap((entry) =>
-    entry.type === "item" && entry.item.state === "missing"
-      ? [entry.item.name]
-      : []
-  )
-);
 
 export const keepAtom = DotClient.mutation("Keep");
 export const ignoreAtom = DotClient.mutation("Ignore");
 export const undoAtom = DotClient.mutation("Undo");
+export const shareAtom = DotClient.mutation("SharePort");
+export const stopSharingAtom = DotClient.mutation("StopSharing");
 
 export interface LogLine {
   readonly text: string;
@@ -241,7 +237,7 @@ export const installAtom = DotClient.runtime
       Stream.unwrap(
         DotClient.use((client) => Effect.succeed(client("Install", undefined)))
       ).pipe(Stream.scan(() => emptyLog, addToLog)),
-    { reactivityKeys: overviewKeys }
+    { reactivityKeys: [...overviewKeys, ...networkKeys] }
   )
   .pipe(Atom.keepAlive);
 

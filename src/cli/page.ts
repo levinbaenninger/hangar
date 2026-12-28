@@ -22,9 +22,11 @@ import {
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { DotError, DotRpcs, rpcPath, tokenHeader } from "../shared/rpc.ts";
+import { Icons } from "./icons.ts";
 import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
 import { Machine } from "./machine.ts";
+import { Network } from "./network.ts";
 import { Setup } from "./setup.ts";
 import { Shell } from "./shell.ts";
 import type { Unreadable } from "./shell.ts";
@@ -85,7 +87,9 @@ const readable = <A, R>(effect: Effect.Effect<A, DotError | Unreadable, R>) =>
 export const handlers = (closed: Deferred.Deferred<undefined>) =>
   DotRpcs.toLayer(
     Effect.gen(function* () {
+      const icons = yield* Icons;
       const inventory = yield* Inventory;
+      const network = yield* Network;
       const lists = yield* Lists;
       const setup = yield* Setup;
       const sync = yield* Sync;
@@ -103,6 +107,7 @@ export const handlers = (closed: Deferred.Deferred<undefined>) =>
       );
 
       return DotRpcs.of({
+        Icons: () => readable(icons.all),
         Ignore: (item) => readable(inventory.ignore(item)),
         Install: () =>
           Stream.unwrap(
@@ -125,7 +130,23 @@ export const handlers = (closed: Deferred.Deferred<undefined>) =>
             })
           ),
         Keep: (item) => readable(inventory.keep(item)),
+        // Without Tailscale the page still works, and says what is wrong.
+        Network: () =>
+          network.overview.pipe(
+            Effect.catchTag("Unreadable", (error) =>
+              Effect.succeed({
+                error: error.message,
+                machines: [],
+                name: "",
+                ports: [],
+                shares: [],
+                warnings: [],
+              })
+            )
+          ),
         Overview: () => readable(inventory.overview),
+        SharePort: ({ port }) => readable(network.share(port, "http")),
+        StopSharing: ({ port }) => readable(network.stopSharing(port)),
         SyncProblems: () =>
           Stream.unwrap(
             Effect.acquireRelease(

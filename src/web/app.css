@@ -7,9 +7,18 @@
 :root {
   --primary: oklch(0.45 0.1 155);
   --primary-foreground: oklch(0.99 0.01 155);
+  /* Amber means "soon": nothing is broken yet. */
+  --warning: oklch(0.75 0.15 75);
+  --warning-foreground: oklch(0.48 0.11 65);
 }
 
 .dark {
   --primary: oklch(0.8 0.13 155);
   --primary-foreground: oklch(0.2 0.04 155);
+  --warning-foreground: oklch(0.83 0.13 80);
+}
+
+@theme inline {
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
 }

@@ -77,6 +77,7 @@ const BrewInfo = Schema.Struct({
       ),
       desc: Schema.NullOr(Schema.String),
       homepage: Schema.NullOr(Schema.String),
+      name: Schema.Array(Schema.String),
       token: Schema.String,
     })
   ),
@@ -178,6 +179,11 @@ export class Inventory extends Context.Service<
     readonly find: (kind: Kind) => Effect.Effect<Found, Unreadable>;
     readonly sections: Effect.Effect<readonly Section[], Unreadable>;
     readonly overview: Effect.Effect<Overview, Unreadable>;
+    /** Where the installed apps are, by item id. */
+    readonly appPaths: Effect.Effect<
+      Readonly<Record<string, string>>,
+      Unreadable
+    >;
     /** Puts an installed item on its list and says which line that was. */
     readonly keep: (
       item: ItemKey
@@ -236,7 +242,8 @@ export class Inventory extends Context.Service<
         )
       );
 
-      const brewInfo = shell
+      // The page asks for the overview and the icons at the same time.
+      const brewInfo = yield* shell
         .read("brew", "info", "--json=v2", "--installed")
         .pipe(
           Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(BrewInfo))),
@@ -244,7 +251,8 @@ export class Inventory extends Context.Service<
             Effect.fail(
               new Unreadable({ message: `brew info: ${error.message}` })
             )
-          )
+          ),
+          Effect.cachedWithTTL("30 seconds")
         );
 
       const skillSources = file("~/.agents/.skill-lock.json", SkillLock, {
@@ -509,6 +517,7 @@ export class Inventory extends Context.Service<
                   ? (ignored[name] ?? "")
                   : (wanted[name] ?? "") || source,
               state,
+              title: name,
               uninstall:
                 state === "missing"
                   ? null
@@ -526,33 +535,56 @@ export class Inventory extends Context.Service<
         });
       });
 
+      const caskApps = (cask: (typeof BrewInfo.Type)["casks"][number]) =>
+        cask.artifacts
+          .flatMap((artifact) => artifact.app ?? [])
+          .map((name) => (typeof name === "string" ? name : name.target))
+          .map((name) => path.basename(name));
+
+      /** App name -> its path, wherever it is installed. */
+      const installedApps = Effect.gen(function* () {
+        const folders = machine.isMac
+          ? [machine.at("~/Applications"), "/Applications"]
+          : [];
+        const found = yield* Effect.forEach(folders, (folder) =>
+          fs.readDirectory(folder).pipe(
+            Effect.orElseSucceed(() => []),
+            Effect.map((names) =>
+              names
+                .filter((name) => name.endsWith(".app"))
+                .map((name) => [name, path.join(folder, name)] as const)
+            )
+          )
+        );
+        return new Map(found.flat());
+      });
+
       const otherApps = Effect.fnUntraced(function* (
         info: typeof BrewInfo.Type
       ) {
-        if (!machine.isMac) {
-          return [];
-        }
-        const known = new Set(
-          info.casks
-            .flatMap((cask) =>
-              cask.artifacts.flatMap((artifact) => artifact.app ?? [])
-            )
-            .map((name) =>
-              path.basename(typeof name === "string" ? name : name.target)
-            )
-        );
-        const folders = yield* Effect.forEach(
-          ["/Applications", machine.at("~/Applications")],
-          (folder) =>
-            fs.readDirectory(folder).pipe(Effect.orElseSucceed(() => []))
-        );
-        return [...new Set(folders.flat())]
-          .filter(
-            (name) =>
-              name.endsWith(".app") && name !== "Safari.app" && !known.has(name)
-          )
+        const known = new Set(["Safari.app", ...info.casks.flatMap(caskApps)]);
+        return [...(yield* installedApps).keys()]
+          .filter((name) => !known.has(name))
           .map((name) => name.slice(0, -4))
           .toSorted(byName);
+      });
+
+      const appPaths = Effect.gen(function* () {
+        const info = yield* brewInfo;
+        const apps = yield* installedApps;
+        const byCask = info.casks.flatMap((cask) =>
+          caskApps(cask)
+            .slice(0, 1)
+            .map((name) => [`app ${cask.token}`, apps.get(name)] as const)
+        );
+        const others = (yield* otherApps(info)).map(
+          (name) => [`other ${name}`, apps.get(`${name}.app`)] as const
+        );
+        return Object.fromEntries(
+          [...byCask, ...others].flatMap(([id, where]) =>
+            where === undefined ? [] : [[id, where] as const]
+          )
+        );
       });
 
       const trackedFiles = lists.trackedFiles.pipe(
@@ -598,13 +630,27 @@ export class Inventory extends Context.Service<
         }));
         const facts = new Map<
           string,
-          { readonly desc: string | null; readonly homepage: string | null }
+          {
+            readonly desc: string | null;
+            readonly homepage: string | null;
+            readonly name?: readonly string[];
+          }
         >([
           ...casks.map((cask) => [`app ${cask.token}`, cask] as const),
           ...formulae.map(
             (formula) => [`tool ${formula.full_name}`, formula] as const
           ),
         ]);
+        const apps = yield* installedApps;
+        /** Apps that were deleted by hand, so only Homebrew still lists them. */
+        const gone = new Set(
+          casks
+            .filter((cask) => {
+              const names = caskApps(cask);
+              return names.length > 0 && !names.some((name) => apps.has(name));
+            })
+            .map((cask) => cask.token)
+        );
         const described = yield* Effect.forEach(found, (one) =>
           Effect.forEach(one.items, (item) => {
             if (item.kind === "skill") {
@@ -615,8 +661,12 @@ export class Inventory extends Context.Service<
             const fact = facts.get(`${item.kind} ${item.name}`);
             return Effect.succeed<Item>({
               ...item,
-              about: fact?.desc ?? "",
+              about:
+                item.kind === "app" && gone.has(item.name)
+                  ? "The app was deleted, but Homebrew still lists it. Uninstall it to clean up"
+                  : (fact?.desc ?? ""),
               homepage: fact?.homepage ?? null,
+              title: fact?.name?.[0] ?? item.name,
             });
           }).pipe(Effect.map((items): Section => ({ ...one, items })))
         );
@@ -657,7 +707,7 @@ export class Inventory extends Context.Service<
         return line;
       });
 
-      return Inventory.of({ find, ignore, keep, overview, sections });
+      return Inventory.of({ appPaths, find, ignore, keep, overview, sections });
     })
   );
 }

@@ -1,31 +1,22 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-solid";
 
-import type { ItemState, ListLine } from "../shared/domain.ts";
+import type { Item, ItemState, ListLine } from "../shared/domain.ts";
 import { toast } from "./components/ui/toast.tsx";
 import {
-  clickedAtom,
   decisionsAtom,
-  entriesAtom,
   ignoreAtom,
+  itemId,
+  itemsAtom,
   keepAtom,
   overviewKeys,
   undoAtom,
-  visibleAtom,
 } from "./state.ts";
-import type { Entry } from "./state.ts";
 
-export type ItemEntry = Extract<Entry, { readonly type: "item" }>;
 export type Choice = "keep" | "ignore";
 
-const isUnlisted = (entry: Entry): entry is ItemEntry =>
-  entry.type === "item" && entry.item.state === "unlisted";
+export const canKeep = (item: Item) => typeof item.keep !== "string";
 
-const count = (entries: readonly ItemEntry[]) =>
-  entries.length === 1
-    ? (entries[0]?.item.name ?? "")
-    : `${entries.length} items`;
-
-const why = (cause: unknown) =>
+export const why = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
 
 /** Calls run one after the other: starting one would cancel the one before it. */
@@ -34,36 +25,31 @@ const enqueue = (work: () => Promise<void>) => {
   queue = queue.then(work);
 };
 
+const reload = { reactivityKeys: overviewKeys };
+
 export const useDecide = () => {
-  const entries = useAtomValue(() => entriesAtom);
-  const visible = useAtomValue(() => visibleAtom);
-  const click = useAtomSet(() => clickedAtom);
+  const items = useAtomValue(() => itemsAtom);
   const setDecisions = useAtomSet(() => decisionsAtom);
   const keep = useAtomSet(() => keepAtom, { mode: "promise" });
   const ignore = useAtomSet(() => ignoreAtom, { mode: "promise" });
   const undo = useAtomSet(() => undoAtom, { mode: "promise" });
 
-  const mark = (changed: readonly ItemEntry[], state: ItemState) => {
+  const mark = (states: readonly (readonly [Item, ItemState])[]) => {
     setDecisions((all) => ({
       ...all,
-      ...Object.fromEntries(changed.map((entry) => [entry.id, state])),
+      ...Object.fromEntries(
+        states.map(([item, state]) => [itemId(item), state])
+      ),
     }));
   };
 
-  const takeBack = (
-    changed: readonly ItemEntry[],
-    lines: readonly ListLine[]
-  ) => {
-    mark(changed, "unlisted");
-    click(changed[0]?.id);
+  const takeBack = (changed: readonly Item[], lines: readonly ListLine[]) => {
+    mark(changed.map((item) => [item, "unlisted"]));
     enqueue(async () => {
       try {
-        for (const [index, line] of lines.entries()) {
-          const last = index === lines.length - 1;
-          await undo({
-            payload: line,
-            ...(last && { reactivityKeys: overviewKeys }),
-          });
+        for (const [index, line] of lines.toReversed().entries()) {
+          const isLast = index === lines.length - 1;
+          await undo({ payload: line, ...(isLast && reload) });
         }
       } catch (error) {
         toast.error("Could not undo that", { description: why(error) });
@@ -71,74 +57,66 @@ export const useDecide = () => {
     });
   };
 
-  /** Puts entries on their list, or ignores them, and moves on to the next one. */
-  return (chosen: readonly ItemEntry[], choice: Choice) => {
-    const names = new Set(chosen.map((entry) => entry.item.name));
-    // One ignored name covers everything with that name, such as an app and its skill.
-    const covered =
-      choice === "ignore"
-        ? entries().filter(
-            (entry) => isUnlisted(entry) && names.has(entry.item.name)
-          )
-        : chosen;
-    const changed = covered.filter(isUnlisted);
-    const calls =
-      choice === "ignore"
-        ? changed.filter((entry) => names.delete(entry.item.name))
-        : changed;
+  /**
+   * Decides about items that belong together. Keeping puts each of them on its
+   * list. The ones dot can't install itself are ignored, since they come back
+   * with the app they belong to.
+   */
+  return (title: string, chosen: readonly Item[], choice: Choice) => {
+    const kept = choice === "keep" ? chosen.filter(canKeep) : [];
+    const keptIds = new Set(kept.map(itemId));
+    const names = new Set(
+      chosen
+        .filter((item) => !keptIds.has(itemId(item)))
+        .map((item) => item.name)
+    );
+    // One ignored name covers everything with that name.
+    const ignored = items().filter(
+      (item) =>
+        item.state === "unlisted" &&
+        names.has(item.name) &&
+        !keptIds.has(itemId(item))
+    );
+    const calls = [
+      ...kept.map((item) => ({ item, send: keep })),
+      ...ignored
+        .filter((item) => names.delete(item.name))
+        .map((item) => ({ item, send: ignore })),
+    ];
     if (calls.length === 0) {
       return;
     }
-
-    const gone = new Set(changed.map((entry) => entry.id));
-    const at = visible().findIndex((entry) => gone.has(entry.id));
-    const rest = (entry: Entry) => !gone.has(entry.id);
-    const next =
-      visible().slice(at).find(rest) ?? visible().slice(0, at).findLast(rest);
-    click(next?.id);
-    mark(changed, choice === "keep" ? "listed" : "ignored");
+    mark([
+      ...kept.map((item) => [item, "listed"] as const),
+      ...ignored.map((item) => [item, "ignored"] as const),
+    ]);
 
     enqueue(async () => {
-      const send = choice === "keep" ? keep : ignore;
       const lines: ListLine[] = [];
+      const changed = [...kept, ...ignored];
       try {
-        for (const [index, entry] of calls.entries()) {
-          const last = index === calls.length - 1;
-          const { kind, name } = entry.item;
+        for (const [index, { item, send }] of calls.entries()) {
+          const isLast = index === calls.length - 1;
+          const { kind, name } = item;
           lines.push(
-            await send({
-              payload: { kind, name },
-              ...(last && { reactivityKeys: overviewKeys }),
-            })
+            await send({ payload: { kind, name }, ...(isLast && reload) })
           );
         }
       } catch (error) {
-        const failed = calls.slice(lines.length);
-        const failedNames = new Set(failed.map((entry) => entry.item.name));
-        mark(
-          changed.filter((entry) => failedNames.has(entry.item.name)),
-          "unlisted"
-        );
-        toast.error(`Could not ${choice} ${count(failed)}`, {
+        toast.error(`Could not ${choice} ${title}`, {
           description: why(error),
         });
+        takeBack(changed, lines);
+        return;
       }
-      if (lines.length > 0) {
-        const done = calls.slice(0, lines.length);
-        const doneNames = new Set(done.map((entry) => entry.item.name));
-        const back = changed.filter((entry) => doneNames.has(entry.item.name));
-        toast(
-          `${count(done)} ${choice === "keep" ? "on the list" : "ignored"}`,
-          {
-            action: {
-              label: "Undo",
-              onAction: () => {
-                takeBack(back, lines);
-              },
-            },
-          }
-        );
-      }
+      toast(`${title} ${choice === "keep" ? "kept" : "ignored"}`, {
+        action: {
+          label: "Undo",
+          onAction: () => {
+            takeBack(changed, lines);
+          },
+        },
+      });
     });
   };
 };

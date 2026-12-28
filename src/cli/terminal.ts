@@ -1,12 +1,19 @@
 import { styleText } from "node:util";
 
-import { Console, Effect, Ref } from "effect";
+import { Clock, Console, Effect, Ref, Result } from "effect";
 
-import { kindTitles } from "../shared/domain.ts";
-import type { ItemKey, ItemState, Section } from "../shared/domain.ts";
+import { daysUntil, kindTitles } from "../shared/domain.ts";
+import type {
+  ItemKey,
+  ItemState,
+  NetworkOverview,
+  Protocol,
+  Section,
+} from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
 import { Inventory, shortName } from "./inventory.ts";
 import { Lists } from "./lists.ts";
+import { Network } from "./network.ts";
 import { Setup } from "./setup.ts";
 import { Shell, describe } from "./shell.ts";
 import type { Unreadable } from "./shell.ts";
@@ -55,12 +62,43 @@ const listed = (
     : [];
 };
 
+const machineSummary = (
+  result: Result.Result<NetworkOverview, Unreadable>,
+  now: number
+) => {
+  const title = "Machines".padEnd(20);
+  if (Result.isFailure(result)) {
+    return `  ${paint("yellow", "•")} ${title}${result.failure.message}`;
+  }
+  const { machines, shares } = result.success;
+  const soon = machines
+    .map(({ keyExpiry, name }) => ({ days: daysUntil(keyExpiry, now), name }))
+    .filter(({ days }) => days <= 30)
+    .map(({ days, name }) =>
+      paint("yellow", `${name} drops off Tailscale in ${days} days`)
+    );
+  const online = machines.filter((machine) => machine.online).length;
+  const parts = [
+    `${online} of ${machines.length} online`,
+    `${shares.length} shared ${shares.length === 1 ? "port" : "ports"}`,
+    ...soon,
+  ];
+  const mark = soon.length === 0 ? paint("green", "✓") : paint("yellow", "•");
+  return `  ${mark} ${title}${parts.join(", ")}`;
+};
+
 export const show = Effect.gen(function* () {
   const inventory = yield* Inventory;
   const lists = yield* Lists;
+  const network = yield* Network;
   const sync = yield* Sync;
-  const [sections, problems, files] = yield* Effect.all(
-    [inventory.sections, sync.problems, lists.trackedFiles],
+  const [sections, problems, files, machines] = yield* Effect.all(
+    [
+      inventory.sections,
+      sync.problems,
+      lists.trackedFiles,
+      Effect.result(network.overview),
+    ],
     { concurrency: "unbounded" }
   );
   const about =
@@ -69,11 +107,13 @@ export const show = Effect.gen(function* () {
       : [
           `  ${paint("green", "✓")} ${"Files".padEnd(20)}${files.length} tracked, edits are saved and pushed`,
         ];
+  const now = yield* Clock.currentTimeMillis;
   yield* Console.log(
     [
       "",
       ...about,
       ...sections.map(summary),
+      machineSummary(machines, now),
       ...listed("Missing", "dot apply", sections, "missing"),
       ...listed(
         "Not on the list",
@@ -165,10 +205,35 @@ export const mise = Effect.fn("mise")(function* (...args: string[]) {
   yield* shell.attached("mise", "dot", ...args);
 });
 
-/** For .zshrc: silent unless edits are not being saved or pushed. */
+export const share = Effect.fn("share")(function* (
+  port: number,
+  protocol: Protocol
+) {
+  const network = yield* Network;
+  const url = yield* network.share(port, protocol);
+  yield* Console.log(
+    `${url}\nYour other machines can open this now, also after a restart. Stop with: dot unshare ${port}`
+  );
+});
+
+export const unshare = Effect.fn("unshare")(function* (port: number) {
+  const network = yield* Network;
+  yield* network.stopSharing(port);
+  yield* Console.log(`Port ${port} is no longer shared.`);
+});
+
+/** For .zshrc: silent unless something is wrong or about to be. */
 export const warn = Effect.gen(function* () {
+  const network = yield* Network;
   const sync = yield* Sync;
-  for (const problem of yield* sync.problems) {
+  const [problems, expiring] = yield* Effect.all(
+    [sync.problems, network.expiring],
+    { concurrency: "unbounded" }
+  );
+  for (const problem of problems) {
     yield* Console.log(paint("yellow", `⚠ dotfiles: ${problem}`));
+  }
+  for (const problem of expiring) {
+    yield* Console.log(paint("yellow", `⚠ tailscale: ${problem}`));
   }
 });

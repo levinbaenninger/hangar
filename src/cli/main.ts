@@ -2,9 +2,12 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
+import { PortNumber } from "../shared/domain.ts";
+import { Icons } from "./icons.ts";
 import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
 import { Machine } from "./machine.ts";
+import { Network } from "./network.ts";
 import { open } from "./page.ts";
 import { Setup } from "./setup.ts";
 import { Shell } from "./shell.ts";
@@ -16,6 +19,11 @@ const name = Argument.String("name").pipe(
 );
 const file = Argument.String("file").pipe(
   Argument.withDescription("A tracked file, like ~/.zshrc")
+);
+
+const port = Argument.Int("port").pipe(
+  Argument.withDescription("The local port, like 5173"),
+  Argument.withSchema(PortNumber)
 );
 
 const dot = Command.make("dot", {}, () => Terminal.show).pipe(
@@ -41,6 +49,24 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
     Command.make("ignore", { name }, (input) =>
       Terminal.ignore(input.name)
     ).pipe(Command.withDescription("Stop reporting something")),
+    Command.make(
+      "share",
+      {
+        https: Flag.Boolean("https").pipe(
+          Flag.withDescription("Use HTTPS, under the full machine name"),
+          Flag.withDefault(false)
+        ),
+        port,
+      },
+      (input) => Terminal.share(input.port, input.https ? "https" : "http")
+    ).pipe(
+      Command.withDescription(
+        "Let your other machines open a local port, through Tailscale"
+      )
+    ),
+    Command.make("unshare", { port }, (input) =>
+      Terminal.unshare(input.port)
+    ).pipe(Command.withDescription("Stop sharing a port")),
     Command.make("apply", {}, () => Terminal.apply).pipe(
       Command.withDescription(
         "Install what is missing, sync the agent settings"
@@ -57,7 +83,7 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
     ).pipe(Command.withDescription("Put back the previous version of a file")),
     Command.make("warn", {}, () => Terminal.warn).pipe(
       Command.withDescription(
-        "Say why edits are not being saved; .zshrc calls this"
+        "Say what is about to go wrong; .zshrc calls this"
       ),
       Command.unlisted
     ),
@@ -65,8 +91,8 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
 );
 
 const base = Shell.layer.pipe(Layer.provideMerge(Machine.layer));
-const services = Setup.layer.pipe(
-  Layer.provideMerge(Inventory.layer),
+const services = Layer.mergeAll(Setup.layer, Icons.layer).pipe(
+  Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
   Layer.provideMerge(Layer.mergeAll(Lists.layer, Sync.layer)),
   Layer.provideMerge(base),
   Layer.provideMerge(NodeServices.layer)

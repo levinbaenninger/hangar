@@ -1,0 +1,127 @@
+import { NodeServices } from "@effect/platform-node";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Ref } from "effect";
+import { TestClock } from "effect/testing";
+
+import { Network, parseSs } from "../src/cli/network.ts";
+import { makeMachine } from "./fixture.ts";
+
+const shares = "~/.config/mise/shares.toml";
+
+describe("what other machines can open", () => {
+  it.effect("tells a localhost port from a reachable one", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const network = yield* Network.use((service) => service.overview).pipe(
+        Effect.provide(machine.layer)
+      );
+
+      expect(network.ports).toStrictEqual([
+        {
+          isApp: true,
+          port: 3773,
+          program: "T3 Code",
+          url: "http://mac:3773",
+        },
+        { isApp: false, port: 5173, program: "facet (node)", url: null },
+      ]);
+      expect(network.shares.map((share) => share.url)).toStrictEqual([
+        "https://mac.tail1.ts.net",
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it("reads the listeners of Linux, and skips other users' programs", () => {
+    const output = `LISTEN 0 511 127.0.0.1:35631 0.0.0.0:* users:(("cloudflared",pid=12,fd=3))
+LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:*
+LISTEN 0 511 [::]:22 [::]:* users:(("sshd",pid=9,fd=4))`;
+
+    expect(parseSs(output)).toStrictEqual([
+      { addresses: ["127.0.0.1"], pid: 12, port: 35_631 },
+      { addresses: ["::"], pid: 9, port: 22 },
+    ]);
+  });
+});
+
+describe("sharing a port", () => {
+  it.effect("shares it, remembers it, and forgets it again", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* Effect.gen(function* () {
+        const network = yield* Network;
+
+        expect(yield* network.share(5173, "http")).toBe("http://mac:5173");
+        expect(yield* Ref.get(machine.ran)).toStrictEqual([
+          "tailscale serve --yes --bg --http=5173 5173",
+        ]);
+        expect(yield* machine.read(shares)).toContain('[mac]\n5173 = "http"\n');
+
+        yield* network.stopSharing(5173);
+
+        expect(yield* machine.read(shares)).not.toContain("5173");
+      }).pipe(Effect.provide(machine.layer));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("leaves a share that something else made alone", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const error = yield* Network.use((network) =>
+        network.share(443, "https")
+      ).pipe(Effect.provide(machine.layer), Effect.flip);
+
+      expect(error.message).toContain("opens port 3773");
+      expect(yield* Ref.get(machine.ran)).toStrictEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("does not share what is reachable already", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const error = yield* Network.use((network) =>
+        network.share(3773, "http")
+      ).pipe(Effect.provide(machine.layer), Effect.flip);
+
+      expect(error.message).toContain("http://mac:3773");
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("knows which ports of this machine to bring back", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* machine.write(
+        shares,
+        '[mac]\n443 = "https"\n8080 = "http"\n\n[server]\n9000 = "http"\n'
+      );
+      const missing = yield* Network.use((network) => network.missing).pipe(
+        Effect.provide(machine.layer)
+      );
+
+      expect(missing).toStrictEqual([{ port: 8080, protocol: "http" }]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
+describe("the Tailscale key", () => {
+  it.effect("warns only when it expires within two weeks", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const expiring = Network.use((network) => network.expiring).pipe(
+        Effect.provide(machine.layer)
+      );
+      // The key expires ten days after the epoch, where the test clock starts.
+      yield* TestClock.adjust("1 day");
+
+      expect(yield* expiring).toStrictEqual([
+        expect.stringContaining("in 9 days"),
+      ]);
+
+      yield* machine.write(
+        "~/.cache/dot/key-expiry.json",
+        JSON.stringify({ checkedAt: 86_400_000, expiry: null })
+      );
+
+      expect(yield* expiring).toStrictEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});

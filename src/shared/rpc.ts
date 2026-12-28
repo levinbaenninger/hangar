@@ -1,7 +1,14 @@
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 
-import { ItemKey, ListLine, Overview, SetupEvent } from "./domain.ts";
+import {
+  ItemKey,
+  ListLine,
+  NetworkOverview,
+  Overview,
+  PortNumber,
+  SetupEvent,
+} from "./domain.ts";
 
 /** Something the user should read, in words they can act on. */
 export class DotError extends Schema.TaggedError<
@@ -20,6 +27,22 @@ export class DotRpcs extends RpcGroup.make(
   Rpc.make("Keep", { error: DotError, payload: ItemKey, success: ListLine }),
   Rpc.make("Ignore", { error: DotError, payload: ItemKey, success: ListLine }),
   Rpc.make("Undo", { error: DotError, payload: ListLine }),
+  /** Pictures of the installed apps, as data URLs by item id. */
+  Rpc.make("Icons", {
+    error: DotError,
+    success: Schema.Record(Schema.String, Schema.String),
+  }),
+  Rpc.make("Network", { error: DotError, success: NetworkOverview }),
+  /** Answers with the address for other machines. */
+  Rpc.make("SharePort", {
+    error: DotError,
+    payload: { port: PortNumber },
+    success: Schema.String,
+  }),
+  Rpc.make("StopSharing", {
+    error: DotError,
+    payload: { port: PortNumber },
+  }),
   Rpc.make("Install", { error: DotError, stream: true, success: SetupEvent }),
   /** Why edits are not being saved or pushed, repeated for as long as the page is open. */
   Rpc.make("SyncProblems", {

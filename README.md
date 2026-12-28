@@ -2,7 +2,7 @@
 
 # dot
 
-Shows what is on this machine, and what should be. `dot` prints an overview, `dot open` shows a page where you keep or ignore what you installed.
+Shows what is on this machine, and what should be. `dot` prints an overview, `dot open` shows a page where you keep or ignore what you installed, and `dot share PORT` lets your other machines open a local port through Tailscale.
 
 The lists it reads are in `~/.config/mise`; the README there explains the workflow. This repo holds only the tool.
 

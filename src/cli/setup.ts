@@ -14,6 +14,7 @@ import type { SetupEvent } from "../shared/domain.ts";
 import { Inventory, claudeServer } from "./inventory.ts";
 import { Lists, McpServer } from "./lists.ts";
 import { Machine } from "./machine.ts";
+import { Network } from "./network.ts";
 import { Shell, Unreadable, describe } from "./shell.ts";
 
 type Command = readonly [program: string, ...args: string[]];
@@ -39,6 +40,7 @@ export class Setup extends Context.Service<
       const inventory = yield* Inventory;
       const lists = yield* Lists;
       const machine = yield* Machine;
+      const network = yield* Network;
       const shell = yield* Shell;
 
       const pstack = machine.at("~/.local/share/t3-pstack");
@@ -169,6 +171,21 @@ export class Setup extends Context.Service<
             "user",
             name,
             want
+          );
+        }
+
+        // Without Tailscale there is nothing to share, and no reason to fail.
+        const shares = yield* network.missing.pipe(
+          Effect.orElseSucceed(() => [])
+        );
+        for (const { port, protocol } of shares) {
+          yield* run(
+            "tailscale",
+            "serve",
+            "--yes",
+            "--bg",
+            `--${protocol}=${port}`,
+            String(port)
           );
         }
 

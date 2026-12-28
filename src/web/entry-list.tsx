@@ -1,27 +1,27 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-solid";
-import { For, Show, createMemo } from "solid-js";
+import { For, Show } from "solid-js";
 
 import type { ItemState } from "../shared/domain.ts";
+import { kindTitles } from "../shared/domain.ts";
+import { firstSentence, singular } from "../shared/groups.ts";
 import { Badge } from "./components/ui/badge.tsx";
-import { Button } from "./components/ui/button.tsx";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
 } from "./components/ui/item.tsx";
-import { useDecide } from "./decide.ts";
-import type { ItemEntry } from "./decide.ts";
+import { EntryIcon } from "./entry-icon.tsx";
+import { PageShell } from "./page.tsx";
 import {
-  clickedAtom,
-  entryAbout,
   entryName,
+  foundAtom,
+  ifType,
+  openIdAtom,
+  pageEntriesAtom,
   searchAtom,
-  selectedAtom,
-  viewAtom,
-  visibleAtom,
 } from "./state.ts";
-import type { Entry } from "./state.ts";
+import type { Entry, Page } from "./state.ts";
 
 const marks: Partial<Record<ItemState, string>> = {
   ignored: "Ignored",
@@ -29,30 +29,50 @@ const marks: Partial<Record<ItemState, string>> = {
   unlisted: "Undecided",
 };
 
-const markOf = (entry: Entry) =>
-  entry.type === "item" ? marks[entry.item.state] : undefined;
+const pageOf = (entry: Entry): Page => {
+  if (entry.type === "item") {
+    return entry.item.kind;
+  }
+  return entry.type === "file" ? "files" : "other";
+};
 
-/** Arrow keys move through the rows and select them. */
+const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
+
+const about = (entry: Entry, isSearch: boolean) => {
+  if (entry.type === "item") {
+    const { kind, note } = entry.item;
+    const text = firstSentence(entry.item.about) || note;
+    return isSearch ? `${singular[kind]}${text && `. ${text}`}` : text;
+  }
+  if (entry.type === "file") {
+    const { changedAt, type } = entry.file;
+    const kind = type === "folder" ? "Folder" : "Not on this machine";
+    return changedAt === null ? kind : `Changed ${date.format(changedAt)}`;
+  }
+  return isSearch ? "App" : "";
+};
+
+/** Arrow keys move through the rows. */
 const moveFocus = (event: KeyboardEvent) => {
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   const row = event.currentTarget;
   if (step === undefined || !(row instanceof HTMLElement)) {
     return;
   }
-  const rows = [...document.querySelectorAll<HTMLElement>("nav [data-row]")];
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-row]")];
   const next = rows[rows.indexOf(row) + step];
   if (next) {
     event.preventDefault();
     next.focus();
-    next.click();
   }
 };
 
-const Row = (props: { readonly entry: Entry; readonly onOpen: () => void }) => {
-  const selected = useAtomValue(() => selectedAtom);
-  const view = useAtomValue(() => viewAtom);
-  const click = useAtomSet(() => clickedAtom);
-  const isSelected = () => selected()?.id === props.entry.id;
+const Row = (props: { readonly entry: Entry; readonly isSearch: boolean }) => {
+  const open = useAtomSet(() => openIdAtom);
+  const mark = () => {
+    const item = ifType(props.entry, "item")?.item;
+    return item && marks[item.state];
+  };
   return (
     <li>
       <Item
@@ -60,28 +80,27 @@ const Row = (props: { readonly entry: Entry; readonly onOpen: () => void }) => {
         type="button"
         size="xs"
         data-row={props.entry.id}
+        class="hover:bg-muted flex-nowrap gap-3 text-left"
         onKeyDown={moveFocus}
-        aria-current={isSelected() ? "true" : undefined}
-        class="hover:bg-muted aria-[current=true]:bg-accent text-left"
         onClick={() => {
-          click(props.entry.id);
-          props.onOpen();
+          open(props.entry.id);
         }}
       >
+        <EntryIcon id={props.entry.id} page={pageOf(props.entry)} />
         <ItemContent class="min-w-0">
           <ItemTitle class="block max-w-full truncate">
             {entryName(props.entry)}
           </ItemTitle>
-          <Show when={entryAbout(props.entry)}>
-            {(about) => (
-              <ItemDescription class="line-clamp-1">{about()}</ItemDescription>
+          <Show when={about(props.entry, props.isSearch)}>
+            {(text) => (
+              <ItemDescription class="line-clamp-1">{text()}</ItemDescription>
             )}
           </Show>
         </ItemContent>
-        <Show when={view() === "all" && markOf(props.entry)}>
-          {(mark) => (
-            <Badge variant={mark() === "Missing" ? "destructive" : "outline"}>
-              {mark()}
+        <Show when={mark()}>
+          {(text) => (
+            <Badge variant={text() === "Missing" ? "destructive" : "outline"}>
+              {text()}
             </Badge>
           )}
         </Show>
@@ -90,77 +109,60 @@ const Row = (props: { readonly entry: Entry; readonly onOpen: () => void }) => {
   );
 };
 
-const GroupHeader = (props: {
-  readonly name: string;
+const Rows = (props: {
   readonly entries: readonly Entry[];
-}) => {
-  const view = useAtomValue(() => viewAtom);
-  const search = useAtomValue(() => searchAtom);
-  const decide = useDecide();
-  const items = createMemo(() =>
-    props.entries.filter((entry): entry is ItemEntry => entry.type === "item")
-  );
-  const canDecideAll = () =>
-    view() === "decide" && search() === "" && items().length > 1;
-  const canKeepAll = () =>
-    items().every((entry) => typeof entry.item.keep !== "string");
+  readonly isSearch?: boolean;
+}) => (
+  <ul class="-mx-2.5 grid grid-cols-[minmax(0,1fr)] gap-0.5">
+    <For each={props.entries} keyed={(entry) => entry.id}>
+      {(entry) => <Row entry={entry()} isSearch={props.isSearch ?? false} />}
+    </For>
+  </ul>
+);
+
+const abouts: Partial<Record<Page, string>> = {
+  files:
+    "Edit these directly. Every change is saved and pushed within a few minutes, so keep passwords and keys out of them.",
+  other:
+    "From the App Store, from Apple or a download. Install and remove these yourself.",
+};
+
+const titles: Partial<Record<Page, string>> = {
+  ...kindTitles,
+  files: "Tracked files",
+  other: "Other apps",
+};
+
+export const ListPage = (props: { readonly page: Page }) => {
+  const entries = useAtomValue(() => pageEntriesAtom(props.page));
   return (
-    <div class="flex min-h-9 flex-wrap items-center gap-1 px-2.5">
-      <h2 class="mr-auto text-sm font-medium">
-        {props.name}{" "}
-        <span class="text-muted-foreground font-normal tabular-nums">
-          {props.entries.length}
-        </span>
-      </h2>
-      <Show when={canDecideAll()}>
-        <Show when={canKeepAll()}>
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => {
-              decide(items(), "keep");
-            }}
-          >
-            Keep all
-          </Button>
-        </Show>
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => {
-            decide(items(), "ignore");
-          }}
-        >
-          Ignore all
-        </Button>
-      </Show>
-    </div>
+    <PageShell
+      title={titles[props.page] ?? ""}
+      about={
+        abouts[props.page] ??
+        `${entries().length} on this machine or on your list`
+      }
+    >
+      <Rows entries={entries()} />
+    </PageShell>
   );
 };
 
-export const EntryList = (props: { readonly onOpen: () => void }) => {
-  const visible = useAtomValue(() => visibleAtom);
-  const groups = createMemo(() => {
-    const all = Map.groupBy(visible(), (entry) => entry.group);
-    return [...all].map(([name, entries]) => ({ entries, name }));
-  });
+export const SearchPage = () => {
+  const found = useAtomValue(() => foundAtom);
+  const search = useAtomValue(() => searchAtom);
   return (
-    <nav
-      aria-label="Items"
-      class="grid grid-cols-[minmax(0,1fr)] content-start gap-5 pb-6"
+    <PageShell
+      title={
+        found().length === 0
+          ? `No match for "${search()}"`
+          : `Results for "${search()}"`
+      }
+      about={
+        found().length === 0 ? "Try another word." : `${found().length} found`
+      }
     >
-      <For each={groups()} keyed={(group) => group.name}>
-        {(group) => (
-          <section aria-label={group().name}>
-            <GroupHeader name={group().name} entries={group().entries} />
-            <ul class="grid grid-cols-[minmax(0,1fr)]">
-              <For each={group().entries} keyed={(entry) => entry.id}>
-                {(entry) => <Row entry={entry()} onOpen={props.onOpen} />}
-              </For>
-            </ul>
-          </section>
-        )}
-      </For>
-    </nav>
+      <Rows entries={found()} isSearch />
+    </PageShell>
   );
 };

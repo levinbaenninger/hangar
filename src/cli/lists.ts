@@ -1,7 +1,7 @@
 import { Context, Effect, FileSystem, Layer, Schema, Semaphore } from "effect";
 import { parse } from "smol-toml";
 
-import { ListLine } from "../shared/domain.ts";
+import { ListLine, Protocol } from "../shared/domain.ts";
 import { Machine } from "./machine.ts";
 import { Unreadable } from "./shell.ts";
 
@@ -39,6 +39,19 @@ const ConfigToml = Schema.Struct({
     ])
   ).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
 });
+
+/** Machine -> port -> protocol. */
+const SharesToml = Schema.Record(
+  Schema.String,
+  Schema.Record(Schema.String, Protocol)
+);
+
+/** A line of shares.toml: `[r2-d2] 5173 = "http"`. */
+export const shareLine = (machine: string, port: number, protocol: Protocol) =>
+  new ListLine({
+    file: "shares.toml",
+    line: `[${machine}] ${port} = ${JSON.stringify(protocol)}`,
+  });
 
 export type AgentsTable = keyof typeof AgentsToml.Type;
 
@@ -94,6 +107,10 @@ const toml = <S extends Schema.Constraint>(
     )
   );
 
+const sharesHeader = `# Ports that other machines may open through Tailscale, by machine.
+# \`dot share PORT\` adds one, \`dot apply\` brings them back.
+`;
+
 /** The files in ~/.config/mise that say what should be on this machine. */
 export class Lists extends Context.Service<
   Lists,
@@ -105,6 +122,8 @@ export class Lists extends Context.Service<
       Readonly<Record<string, McpServer>>,
       Unreadable
     >;
+    /** The ports every machine should share. */
+    readonly shares: Effect.Effect<typeof SharesToml.Type, Unreadable>;
     /** Paths mise tracks, as they are written in config.toml. */
     readonly trackedFiles: Effect.Effect<readonly string[], Unreadable>;
     readonly write: (line: ListLine) => Effect.Effect<void, Unreadable>;
@@ -120,7 +139,15 @@ export class Lists extends Context.Service<
       const oneAtATime = yield* Semaphore.make(1);
 
       const text = (name: string) =>
-        fs.readFileString(file(name)).pipe(Effect.mapError(unreadable(name)));
+        fs.readFileString(file(name)).pipe(
+          // Nothing is shared until the first `dot share` writes this file.
+          Effect.catchIf(
+            (error) =>
+              name === "shares.toml" && error.reason._tag === "NotFound",
+            () => Effect.succeed(sharesHeader)
+          ),
+          Effect.mapError(unreadable(name))
+        );
 
       const load = <S extends Schema.Constraint>(name: string, schema: S) =>
         text(name).pipe(
@@ -153,7 +180,9 @@ export class Lists extends Context.Service<
             parts.entry ?? ""
           );
           // A list that no longer parses would hide everything on it.
-          return toml(entry.file, next, AgentsToml).pipe(Effect.as(next));
+          const schema: Schema.Codec<unknown, unknown> =
+            entry.file === "agents.toml" ? AgentsToml : SharesToml;
+          return toml(entry.file, next, schema).pipe(Effect.as(next));
         })
       );
 
@@ -181,6 +210,7 @@ export class Lists extends Context.Service<
           Effect.map((all) => all.mcp_servers)
         ),
         mcpFile: file("agents/mcp.toml"),
+        shares: load("shares.toml", SharesToml),
         trackedFiles: load("config.toml", ConfigToml).pipe(
           Effect.map((config) =>
             Object.entries(config.dotfiles)

@@ -11,6 +11,7 @@ import { defineConfig } from "vite-plus";
 // Copied in by solidui-cli. Left as they are, so updates stay easy to compare.
 const copied = [
   "src/web/components/ui/**",
+  "src/web/hooks/**",
   "src/web/lib/**",
   "src/web/solid-ui.css",
 ];

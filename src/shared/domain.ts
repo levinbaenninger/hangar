@@ -38,7 +38,7 @@ export class ListLine extends Schema.Class<
   ListLine,
   { readonly brand: unique symbol }
 >("ListLine")({
-  file: Schema.Literals(["Brewfile", "agents.toml"]),
+  file: Schema.Literals(["Brewfile", "agents.toml", "shares.toml"]),
   line: Schema.String,
 }) {}
 
@@ -53,6 +53,8 @@ export const Item = Schema.Struct({
   /** Where it comes from, its version, or why it is ignored. */
   note: Schema.String,
   state: ItemState,
+  /** The name people know it by, such as "Visual Studio Code". */
+  title: Schema.String,
   /** The command that removes it, when there is one. */
   uninstall: Schema.NullOr(Schema.String),
 });
@@ -94,3 +96,66 @@ export const SetupEvent = Schema.TaggedUnion({
   Started: { command: Schema.String },
 });
 export type SetupEvent = typeof SetupEvent.Type;
+
+export const Protocol = Schema.Literals(["http", "https"]);
+export type Protocol = typeof Protocol.Type;
+
+export const PortNumber = Schema.Int.pipe(
+  Schema.check(Schema.isBetween({ maximum: 65_535, minimum: 1 }))
+);
+
+/** A port that other machines can open through Tailscale. */
+export const Share = Schema.Struct({
+  /** False when it is on the list of this machine but not shared right now. */
+  active: Schema.Boolean,
+  machine: Schema.String,
+  /** True when it is in shares.toml, so `dot apply` brings it back. */
+  onList: Schema.Boolean,
+  port: PortNumber,
+  /** What answers there. Empty when nothing says. */
+  program: Schema.String,
+  protocol: Protocol,
+  url: Schema.String,
+});
+export type Share = typeof Share.Type;
+
+/** A port a program listens on here. */
+export const LocalPort = Schema.Struct({
+  /** True for ports of installed apps, which are rarely worth sharing. */
+  isApp: Schema.Boolean,
+  port: PortNumber,
+  program: Schema.String,
+  /** The address for other machines, when the program listens beyond localhost. */
+  url: Schema.NullOr(Schema.String),
+});
+export type LocalPort = typeof LocalPort.Type;
+
+export const Peer = Schema.Struct({
+  isSelf: Schema.Boolean,
+  /** After this the machine drops off Tailscale. Null when it never does. */
+  keyExpiry: Schema.NullOr(Schema.Finite),
+  lastSeen: Schema.NullOr(Schema.Finite),
+  name: Schema.String,
+  online: Schema.Boolean,
+  os: Schema.String,
+});
+export type Peer = typeof Peer.Type;
+
+/** Whole days until a key expires, never negative. Infinity when it does not. */
+export const daysUntil = (at: number | null, now: number) =>
+  at === null
+    ? Number.POSITIVE_INFINITY
+    : Math.max(0, Math.floor((at - now) / 86_400_000));
+
+export const NetworkOverview = Schema.Struct({
+  /** Set when Tailscale is missing, off or signed out. The rest is empty then. */
+  error: Schema.NullOr(Schema.String),
+  machines: Schema.Array(Peer),
+  /** The name of this machine on Tailscale. */
+  name: Schema.String,
+  ports: Schema.Array(LocalPort),
+  shares: Schema.Array(Share),
+  /** What Tailscale itself complains about. */
+  warnings: Schema.Array(Schema.String),
+});
+export type NetworkOverview = typeof NetworkOverview.Type;
