@@ -1,6 +1,13 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "./components/ui/empty.tsx";
+
 /** A titled part of a page. */
 export const Part = (props: {
   readonly title: string;
@@ -23,4 +30,15 @@ export const Part = (props: {
     </div>
     {props.children}
   </section>
+);
+
+export const NotFoundPage = () => (
+  <Empty>
+    <EmptyHeader>
+      <EmptyTitle>No such page</EmptyTitle>
+      <EmptyDescription>
+        <a href="/">Go to Today</a>
+      </EmptyDescription>
+    </EmptyHeader>
+  </Empty>
 );

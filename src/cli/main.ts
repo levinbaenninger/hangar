@@ -3,6 +3,9 @@ import { Console, Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
 import { PortNumber } from "../shared/domain.ts";
+import { Casks } from "./casks.ts";
+import { Changes } from "./changes.ts";
+import { Contents } from "./contents.ts";
 import { Icons } from "./icons.ts";
 import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
@@ -11,6 +14,7 @@ import { Network } from "./network.ts";
 import { open, serve } from "./page.ts";
 import { Setup } from "./setup.ts";
 import { Shell } from "./shell.ts";
+import { Skills } from "./skills.ts";
 import { Sync } from "./sync.ts";
 import * as Terminal from "./terminal.ts";
 
@@ -28,7 +32,7 @@ const port = Argument.Int("port").pipe(
 
 const dot = Command.make("dot", {}, () => Terminal.show).pipe(
   Command.withDescription(
-    "Shows what is on this machine, and what should be. The lists are in ~/.config/mise: Brewfile, agents.toml and agents/mcp.toml. dot never uninstalls anything."
+    "Shows what is on this machine, and what should be. The lists are in ~/.config/mise: Brewfile, agents.toml and agents/mcp.toml. Only `dot remove` uninstalls something."
   ),
   Command.withSubcommands([
     Command.make(
@@ -53,6 +57,11 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
     Command.make("ignore", { name }, (input) =>
       Terminal.ignore(input.name)
     ).pipe(Command.withDescription("Stop reporting something")),
+    Command.make("remove", { name }, (input) =>
+      Terminal.remove(input.name)
+    ).pipe(
+      Command.withDescription("Uninstall something and take it off its list")
+    ),
     Command.make(
       "share",
       {
@@ -98,9 +107,16 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
 );
 
 const base = Shell.layer.pipe(Layer.provideMerge(Machine.layer));
-const services = Layer.mergeAll(Setup.layer, Icons.layer).pipe(
+const services = Layer.mergeAll(
+  Setup.layer,
+  Icons.layer,
+  Changes.layer,
+  Contents.layer
+).pipe(
   Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
-  Layer.provideMerge(Layer.mergeAll(Lists.layer, Sync.layer)),
+  Layer.provideMerge(
+    Layer.mergeAll(Lists.layer, Sync.layer, Skills.layer, Casks.layer)
+  ),
   Layer.provideMerge(base),
   Layer.provideMerge(NodeServices.layer)
 );

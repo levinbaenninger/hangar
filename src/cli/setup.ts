@@ -1,25 +1,14 @@
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Queue,
-  Ref,
-  Schema,
-  Stream,
-} from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Schema } from "effect";
+import type { Stream } from "effect";
 
-import type { SetupEvent } from "../shared/domain.ts";
+import type { TaskEvent } from "../shared/domain.ts";
 import { Inventory, claudeServer } from "./inventory.ts";
 import { Lists, McpServer } from "./lists.ts";
 import { Machine } from "./machine.ts";
 import { Network } from "./network.ts";
-import { Shell, Unreadable, describe } from "./shell.ts";
-
-type Command = readonly [program: string, ...args: string[]];
-/** Runs one step and says whether it worked. */
-type Run = (...command: Command) => Effect.Effect<boolean>;
+import { Shell, Unreadable } from "./shell.ts";
+import { asEvents } from "./tasks.ts";
+import type { Run } from "./tasks.ts";
 
 const pstackRepo = "https://github.com/chhoumann/t3-pstack.git";
 
@@ -30,7 +19,7 @@ export class Setup extends Context.Service<
     readonly apply: (run: Run) => Effect.Effect<void, Unreadable>;
     readonly update: (run: Run) => Effect.Effect<void, Unreadable>;
     /** Runs `apply` without a terminal and reports what happens. */
-    readonly events: Stream.Stream<SetupEvent, Unreadable>;
+    readonly events: Stream.Stream<TaskEvent, Unreadable>;
   }
 >()("dot/cli/Setup") {
   static readonly layer = Layer.effect(
@@ -222,37 +211,7 @@ export class Setup extends Context.Service<
         }
       });
 
-      const events = Stream.callback<SetupEvent, Unreadable>(
-        Effect.fnUntraced(function* (queue) {
-          const failed = yield* Ref.make<readonly string[]>([]);
-          const run: Run = Effect.fnUntraced(function* (...command) {
-            const text = describe(command);
-            yield* Queue.offer(queue, { _tag: "Started", command: text });
-            const worked = yield* shell.lines(...command).pipe(
-              Stream.runFoldEffect(
-                () => false,
-                (last, line) =>
-                  typeof line === "boolean"
-                    ? Effect.succeed(line)
-                    : Queue.offer(queue, { _tag: "Output", line }).pipe(
-                        Effect.as(last)
-                      )
-              )
-            );
-            if (!worked) {
-              yield* Ref.update(failed, (all) => [...all, text]);
-              yield* Queue.offer(queue, { _tag: "Failed", command: text });
-            }
-            return worked;
-          });
-          yield* apply(run);
-          yield* Queue.offer(queue, {
-            _tag: "Finished",
-            failed: yield* Ref.get(failed),
-          });
-          yield* Queue.end(queue);
-        })
-      );
+      const events = asEvents(shell, apply);
 
       return Setup.of({ apply, events, update });
     })

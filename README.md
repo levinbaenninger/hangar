@@ -2,7 +2,7 @@
 
 # Hangar, and the dot command
 
-Shows what is on this machine, and what should be. `dot` prints an overview, `dot open` shows Hangar, a page where you keep or ignore what you installed, and `dot share PORT` lets your other machines open a local port through Tailscale.
+Shows what is on this machine, and what should be. `dot` prints an overview, `dot open` shows Hangar, a page where you keep, ignore, view or uninstall what you installed, and `dot share PORT` lets your other machines open a local port through Tailscale.
 
 The lists it reads are in `~/.config/mise`; the README there explains the workflow. This repo holds only the tool.
 
@@ -18,7 +18,7 @@ vp run deploy   # build, then install it in ~/.local/share/dot
 
 This is the `dot` branch of `dotfiles-sync`. mise writes the `main` branch, so never merge the two. The code is not in the synced folder itself: mise checks every synced version for secrets, code sets that check off, and then nothing syncs any more.
 
-`vp run start` writes to your real lists when you click Keep or Ignore.
+`vp run start` writes to your real lists when you click Keep or Ignore. Uninstalling an app or tool is real everywhere, also in the sandbox: Homebrew has no copy. Skills are safe to remove there.
 
 ## Where things are
 
@@ -26,7 +26,7 @@ This is the `dot` branch of `dotfiles-sync`. mise writes the `main` branch, so n
 | --- | --- |
 | `src/shared` | Data types and the calls between page and command (Effect RPC) |
 | `src/cli` | The command and the local server, as Effect services |
-| `src/web` | The page: Solid 2, Effect atoms, Solid UI on UI SDK |
+| `src/web` | The page: Solid 2 with Solid Router, Effect atoms, Solid UI on UI SDK |
 | `src/web/components/ui` | Copied in by `solidui-cli`; not linted, so updates stay easy to compare |
 | `bin/dot` | Starts the built command with the Node that Vite+ manages |
 

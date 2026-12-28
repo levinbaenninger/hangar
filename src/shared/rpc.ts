@@ -2,12 +2,15 @@ import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 
 import {
+  Contents,
   ItemKey,
   ListLine,
   NetworkOverview,
   Overview,
   PortNumber,
-  SetupEvent,
+  Readable,
+  Task,
+  TaskEvent,
 } from "./domain.ts";
 
 /** Something the user should read, in words they can act on. */
@@ -45,7 +48,14 @@ export class DotRpcs extends RpcGroup.make(
     error: DotError,
     payload: { port: PortNumber },
   }),
-  Rpc.make("Install", { error: DotError, stream: true, success: SetupEvent }),
+  /** The page names what to do. Which commands that takes is decided here. */
+  Rpc.make("Perform", {
+    error: DotError,
+    payload: { task: Task },
+    stream: true,
+    success: TaskEvent,
+  }),
+  Rpc.make("Read", { error: DotError, payload: Readable, success: Contents }),
   /** Why edits are not being saved or pushed, repeated for as long as the page is open. */
   Rpc.make("SyncProblems", {
     stream: true,

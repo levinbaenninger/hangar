@@ -15,9 +15,10 @@ const item = (
   kind,
   name,
   note: "",
+  origin: "",
+  remove: null,
   state,
   title: name,
-  uninstall: null,
 });
 
 const summary = (items: readonly Item[]) =>

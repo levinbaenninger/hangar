@@ -1,4 +1,5 @@
-import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-solid";
+import { useAtom, useAtomValue } from "@effect/atom-solid";
+import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -16,17 +17,17 @@ import {
   CommandList,
 } from "./components/ui/command.tsx";
 import { Icon } from "./icons.tsx";
+import { usePanel } from "./panel.ts";
+import { installPlan, useStart } from "./plans.ts";
 import { useRefresh } from "./refresh.ts";
 import { useSharing } from "./sharing.ts";
 import {
   entriesAtom,
   entryName,
-  goTo,
-  installAtom,
   missingAtom,
   networkAtom,
-  openIdAtom,
   pageOf,
+  pagePaths,
   pageTitles,
   pages,
   paletteOpenAtom,
@@ -68,7 +69,7 @@ const search = (actions: readonly Action[], text: string) => {
 const useActions = () => {
   const missing = useAtomValue(() => missingAtom);
   const network = useAtomValue(() => networkAtom);
-  const install = useAtomSet(() => installAtom);
+  const start = useStart();
   const refresh = useRefresh();
   const sharing = useSharing();
   return createMemo((): readonly Action[] => {
@@ -88,7 +89,7 @@ const useActions = () => {
               icon: "tool",
               id: "install",
               run: () => {
-                install();
+                start(installPlan);
               },
               title: "Install what's missing",
             } satisfies Action,
@@ -172,22 +173,22 @@ const Group = (props: {
   </Show>
 );
 
-const pageActions = pages.map((page): Action => ({
-  icon: page,
-  id: `page ${page}`,
-  run: () => {
-    goTo(page);
-  },
-  title: pageTitles[page],
-}));
-
 const mostResults = 40;
 
 /** Goes anywhere and does anything, from the keyboard. */
 export const Palette = () => {
   const [open, setOpen] = useAtom(() => paletteOpenAtom);
-  const show = useAtomSet(() => openIdAtom);
+  const panel = usePanel();
+  const navigate = useNavigate();
   const entries = useAtomValue(() => entriesAtom);
+  const pageActions = pages.map((page): Action => ({
+    icon: page,
+    id: `page ${page}`,
+    run: () => {
+      navigate(pagePaths[page]);
+    },
+    title: pageTitles[page],
+  }));
   const [query, setQuery] = createSignal("");
   const actions = useActions();
   const foundActions = createMemo(() => search(actions(), query()));
@@ -201,7 +202,7 @@ export const Palette = () => {
             id: entry.id,
             note: noteOf(entry),
             run: () => {
-              show(entry.id);
+              panel.visit(entry);
             },
             title: entryName(entry),
             words:

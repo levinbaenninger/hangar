@@ -1,14 +1,11 @@
-import { useAtomValue } from "@effect/atom-solid";
-import { Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { For, Show, createMemo, createSignal } from "solid-js";
 
 import { daysUntil } from "../shared/domain.ts";
 import type { LocalPort, Peer, Share } from "../shared/domain.ts";
 import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { Skeleton } from "./components/ui/skeleton.tsx";
 import { Part } from "./page.tsx";
+import { useSettled } from "./settled.ts";
 import { useSharing } from "./sharing.ts";
 import { networkAtom } from "./state.ts";
 import { Command, CopyButton, Help } from "./tips.tsx";
@@ -45,7 +42,10 @@ const MachineRow = (props: { readonly peer: Peer; readonly now: number }) => {
       <div class="flex flex-wrap items-center gap-x-2.5">
         <span
           aria-hidden="true"
-          class={`size-2 shrink-0 rounded-full ${props.peer.online ? "bg-primary" : "bg-muted-foreground/40"}`}
+          class={[
+            "size-2 shrink-0 rounded-full",
+            props.peer.online ? "bg-primary" : "bg-muted-foreground/40",
+          ]}
         />
         <span class="font-medium wrap-anywhere">{props.peer.name}</span>
         <span class="text-muted-foreground">
@@ -53,7 +53,12 @@ const MachineRow = (props: { readonly peer: Peer; readonly now: number }) => {
           {props.peer.isSelf && ", this one"}
         </span>
         <span
-          class={`ml-auto ${isSoon() ? "text-warning-foreground font-medium" : "text-muted-foreground"}`}
+          class={[
+            "ml-auto",
+            isSoon()
+              ? "text-warning-foreground font-medium"
+              : "text-muted-foreground",
+          ]}
           title={
             props.peer.keyExpiry === null
               ? "The key never expires"
@@ -160,14 +165,11 @@ const shareName = (share: Share, self: string) =>
     : share.machine;
 
 export const MachinesPage = () => {
-  const result = useAtomValue(() => networkAtom);
-  const network = createMemo(() =>
-    Option.getOrUndefined(AsyncResult.value(result()))
-  );
+  const network = useSettled(() => networkAtom);
   const sharing = useSharing();
   const now = Date.now();
-  const self = () => network()?.name ?? "";
-  const shares = () => network()?.shares ?? [];
+  const self = () => network().name;
+  const shares = () => network().shares;
   const shared = createMemo(
     () =>
       new Set(
@@ -177,7 +179,7 @@ export const MachinesPage = () => {
       )
   );
   const ports = createMemo(() =>
-    (network()?.ports ?? []).filter((entry) => !shared().has(entry.port))
+    network().ports.filter((entry) => !shared().has(entry.port))
   );
   /** High ports are picked at random, so nobody opens them by hand. */
   const reachable = () =>
@@ -195,95 +197,93 @@ export const MachinesPage = () => {
   return (
     <div class="grid grid-cols-[minmax(0,1fr)] gap-8">
       <h1 class="sr-only">Machines</h1>
-      <Show when={network()} fallback={<Skeleton class="h-64 w-full" />}>
-        <Show when={network()?.error}>
-          {(error) => (
-            <Alert variant="destructive">
-              <AlertTitle>{error()}</AlertTitle>
-            </Alert>
-          )}
-        </Show>
-        <For each={network()?.warnings ?? []}>
-          {(warning) => (
-            <Alert variant="destructive">
-              <AlertTitle>Tailscale</AlertTitle>
-              <AlertDescription>{warning}</AlertDescription>
-            </Alert>
-          )}
-        </For>
-        <Show when={network()?.error === null}>
-          <Part title="Machines" count={network()?.machines.length}>
-            <ul class="divide-y">
-              <For each={network()?.machines ?? []} keyed={(peer) => peer.name}>
-                {(peer) => <MachineRow peer={peer()} now={now} />}
-              </For>
-            </ul>
-          </Part>
-          <Part
-            title="Shared"
-            help={<Help>Every machine above can open these.</Help>}
-          >
-            <ul class="divide-y">
-              <For each={shares()} keyed={(share) => share.url}>
-                {(share) => (
-                  <Address
-                    name={shareName(share(), self())}
-                    url={share().url}
-                    isActive={share().active}
-                    busy={sharing.busy()}
-                    onStop={
-                      share().onList && share().machine === self()
-                        ? () => {
-                            sharing.stop(share().port);
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-              </For>
-              <For each={reachable()} keyed={(entry) => entry.port}>
-                {(entry) => (
-                  <Address name={entry().program} url={entry().url ?? ""} />
-                )}
-              </For>
-            </ul>
-          </Part>
-          <Part
-            title="Only here"
-            help={
-              <Help>
-                These listen on localhost. Share one to open it elsewhere.
-              </Help>
-            }
-          >
-            <ul class="divide-y">
-              <For each={visibleLocal()} keyed={(entry) => entry.port}>
-                {(entry) => (
-                  <LocalRow
-                    entry={entry()}
-                    busy={sharing.busy()}
-                    onShare={() => {
-                      sharing.share(entry().port);
-                    }}
-                  />
-                )}
-              </For>
-            </ul>
-            <Show when={local(true).length > 0}>
-              <Button
-                size="sm"
-                variant="ghost"
-                class="text-muted-foreground -ml-2.5 justify-self-start"
-                aria-expanded={showApps() ? "true" : "false"}
-                onClick={() => {
-                  setShowApps((isOpen) => !isOpen);
-                }}
-              >
-                {showApps() ? "Hide apps" : `${local(true).length} apps`}
-              </Button>
-            </Show>
-          </Part>
-        </Show>
+      <Show when={network().error}>
+        {(error) => (
+          <Alert variant="destructive">
+            <AlertTitle>{error()}</AlertTitle>
+          </Alert>
+        )}
+      </Show>
+      <For each={network().warnings}>
+        {(warning) => (
+          <Alert variant="destructive">
+            <AlertTitle>Tailscale</AlertTitle>
+            <AlertDescription>{warning}</AlertDescription>
+          </Alert>
+        )}
+      </For>
+      <Show when={network().error === null}>
+        <Part title="Machines" count={network().machines.length}>
+          <ul class="divide-y">
+            <For each={network().machines} keyed={(peer) => peer.name}>
+              {(peer) => <MachineRow peer={peer()} now={now} />}
+            </For>
+          </ul>
+        </Part>
+        <Part
+          title="Shared"
+          help={<Help>Every machine above can open these.</Help>}
+        >
+          <ul class="divide-y">
+            <For each={shares()} keyed={(share) => share.url}>
+              {(share) => (
+                <Address
+                  name={shareName(share(), self())}
+                  url={share().url}
+                  isActive={share().active}
+                  busy={sharing.busy()}
+                  onStop={
+                    share().onList && share().machine === self()
+                      ? () => {
+                          sharing.stop(share().port);
+                        }
+                      : undefined
+                  }
+                />
+              )}
+            </For>
+            <For each={reachable()} keyed={(entry) => entry.port}>
+              {(entry) => (
+                <Address name={entry().program} url={entry().url ?? ""} />
+              )}
+            </For>
+          </ul>
+        </Part>
+        <Part
+          title="Only here"
+          help={
+            <Help>
+              These listen on localhost. Share one to open it elsewhere.
+            </Help>
+          }
+        >
+          <ul class="divide-y">
+            <For each={visibleLocal()} keyed={(entry) => entry.port}>
+              {(entry) => (
+                <LocalRow
+                  entry={entry()}
+                  busy={sharing.busy()}
+                  onShare={() => {
+                    sharing.share(entry().port);
+                  }}
+                />
+              )}
+            </For>
+          </ul>
+          <Show when={local(true).length > 0}>
+            <Button
+              size="sm"
+              variant="ghost"
+              class="text-muted-foreground -ml-2.5 justify-self-start"
+              aria-expanded={showApps() ? "true" : "false"}
+              onClick={() => {
+                setShowApps((isOpen) => !isOpen);
+              }}
+            >
+              {showApps() ? "Hide apps" : `${local(true).length} apps`}
+            </Button>
+          </Show>
+        </Part>
       </Show>
     </div>
   );

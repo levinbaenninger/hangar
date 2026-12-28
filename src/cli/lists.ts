@@ -1,7 +1,8 @@
 import { Context, Effect, FileSystem, Layer, Schema, Semaphore } from "effect";
 import { parse } from "smol-toml";
 
-import { ListLine, Protocol } from "../shared/domain.ts";
+import { ListLine, Protocol, shortName } from "../shared/domain.ts";
+import type { Kind } from "../shared/domain.ts";
 import { Machine } from "./machine.ts";
 import { Unreadable } from "./shell.ts";
 
@@ -100,6 +101,81 @@ export const removeLine = (text: string, line: string, table?: string) => {
   return at === -1 ? undefined : lines.toSpliced(start + at, 1).join("\n");
 };
 
+const brewfileEntry = /^\s*(?<type>brew|cask)\s+["'](?<name>[^"']+)["']/u;
+
+/** Takes out every line that installs this, whatever follows the name. */
+export const dropFromBrewfile = (
+  text: string,
+  type: "brew" | "cask",
+  name: string
+) =>
+  text
+    .split("\n")
+    .filter((line) => {
+      const entry = brewfileEntry.exec(line)?.groups;
+      return (
+        entry?.type !== type ||
+        // Homebrew itself leaves the tap out when it lists casks.
+        shortName(entry.name ?? "") !== shortName(name)
+      );
+    })
+    .join("\n");
+
+/** The comment right above a block of lines says what they are for. */
+export const brewfileHeadings = (text: string) => {
+  const headings = new Map<string, string>();
+  let heading = "";
+  for (const line of text.split("\n").map((one) => one.trim())) {
+    const entry = brewfileEntry.exec(line)?.groups;
+    if (entry) {
+      headings.set(`${entry.type} ${shortName(entry.name ?? "")}`, heading);
+    } else if (line.startsWith("#")) {
+      heading = line.replace(/^#+\s*/u, "").replace(/\s*[(:].*$/u, "");
+    } else if (line === "") {
+      heading = "";
+    }
+  }
+  return headings;
+};
+
+const keyOf = /^\s*(?:"(?<quoted>[^"]+)"|(?<bare>[\w-]+))\s*=/u;
+
+/** Takes a name out of one table, however its line is aligned or commented. */
+export const dropKey = (text: string, table: string, name: string) => {
+  let current = "";
+  return text
+    .split("\n")
+    .filter((line) => {
+      current = /^\[(?<table>[\w-]+)\]/u.exec(line)?.groups?.table ?? current;
+      const found = keyOf.exec(line)?.groups;
+      return current !== table || (found?.quoted ?? found?.bare) !== name;
+    })
+    .join("\n");
+};
+
+/** Takes out `[parent.name]` with its own tables and the comment above it. */
+export const dropTable = (text: string, parent: string, name: string) => {
+  const names = [name, JSON.stringify(name)].map((one) => `[${parent}.${one}`);
+  const isOwn = (header: string) =>
+    names.some(
+      (one) => header.startsWith(`${one}]`) || header.startsWith(`${one}.`)
+    );
+  const lines = text.split("\n");
+  let isDropping = false;
+  const left = lines
+    .filter((line, index) => {
+      // A comment belongs to the header it stands on.
+      const next = lines.slice(index).find((one) => !one.startsWith("#")) ?? "";
+      if (next.startsWith("[")) {
+        isDropping = isOwn(next);
+      }
+      return !isDropping;
+    })
+    .join("\n")
+    .trimEnd();
+  return left === "" ? "" : `${left}\n`;
+};
+
 const unreadable = (name: string) => (error: { readonly message: string }) =>
   new Unreadable({ message: `${name}: ${error.message}` });
 
@@ -139,6 +215,13 @@ export class Lists extends Context.Service<
     readonly trackedFiles: Effect.Effect<readonly string[], Unreadable>;
     readonly write: (line: ListLine) => Effect.Effect<void, Unreadable>;
     readonly undo: (line: ListLine) => Effect.Effect<void, Unreadable>;
+    /** Takes something off its list. Fine when it is on none. */
+    readonly drop: (
+      list: Kind | "ignore",
+      name: string
+    ) => Effect.Effect<void, Unreadable>;
+    /** `brew jq` or `cask zed` -> the heading it stands under. */
+    readonly headings: Effect.Effect<ReadonlyMap<string, string>, Unreadable>;
   }
 >()("dot/cli/Lists") {
   static readonly layer = Layer.effect(
@@ -166,7 +249,7 @@ export class Lists extends Context.Service<
         );
 
       const edit = (
-        name: ListLine["file"],
+        name: ListLine["file"] | "agents/mcp.toml",
         change: (text: string) => Effect.Effect<string, Unreadable>
       ) =>
         text(name).pipe(
@@ -215,9 +298,59 @@ export class Lists extends Context.Service<
         })
       );
 
+      const dropFromAgents = (tables: readonly AgentsTable[], name: string) =>
+        edit("agents.toml", (content) => {
+          let next = content;
+          for (const table of tables) {
+            next = dropKey(next, table, name);
+          }
+          return toml("agents.toml", next, AgentsToml).pipe(Effect.as(next));
+        });
+
+      const drop = Effect.fn("Lists.drop")((
+        list: Kind | "ignore",
+        name: string
+      ) => {
+        switch (list) {
+          case "app": {
+            return edit("Brewfile", (content) =>
+              Effect.succeed(dropFromBrewfile(content, "cask", name))
+            );
+          }
+          case "tool": {
+            return edit("Brewfile", (content) =>
+              Effect.succeed(dropFromBrewfile(content, "brew", name))
+            );
+          }
+          case "skill": {
+            return dropFromAgents(["skills", "codex-skills"], name);
+          }
+          case "plugin": {
+            return dropFromAgents(["claude-plugins"], name);
+          }
+          case "npm":
+          case "ignore": {
+            return dropFromAgents([list], name);
+          }
+          case "mcp": {
+            return edit("agents/mcp.toml", (content) => {
+              const next = dropTable(content, "mcp_servers", name);
+              return toml("agents/mcp.toml", next, McpToml).pipe(
+                Effect.as(next)
+              );
+            });
+          }
+          default: {
+            return list satisfies never;
+          }
+        }
+      });
+
       return Lists.of({
         agents: load("agents.toml", AgentsToml),
         brewfile: file("Brewfile"),
+        drop,
+        headings: text("Brewfile").pipe(Effect.map(brewfileHeadings)),
         mcp: load("agents/mcp.toml", McpToml).pipe(
           Effect.map((all) => all.mcp_servers)
         ),

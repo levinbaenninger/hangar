@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-solid";
+import { useLinkState } from "@solidjs/router";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { For, Show, createMemo } from "solid-js";
@@ -26,27 +27,29 @@ import {
   installedPages,
   networkAtom,
   overviewAtom,
-  pageAtom,
   pageEntriesAtom,
+  pagePaths,
   pageTitles,
 } from "./state.ts";
 import type { Page } from "./state.ts";
+
+/** A second way to a page, which the navigation marks already. */
+const quietLink =
+  "data-active:not-hover:bg-transparent data-active:font-normal";
 
 const NavItem = (props: {
   readonly page: Page;
   readonly badge?: number | undefined;
 }) => {
-  const page = useAtomValue(() => pageAtom);
   const sidebar = useSidebar();
-  const isActive = () => page() === props.page;
+  const link = useLinkState(() => pagePaths[props.page]);
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         as="a"
-        href={`#${props.page}`}
-        isActive={isActive()}
+        href={pagePaths[props.page]}
+        isActive={link.active()}
         tooltip={pageTitles[props.page]}
-        aria-current={isActive() ? "page" : undefined}
         onClick={() => {
           sidebar.setOpenMobile(false);
         }}
@@ -92,9 +95,14 @@ const Host = () => {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarMenuButton as="a" href="#files" tooltip={status().text}>
+        <SidebarMenuButton
+          as="a"
+          href={pagePaths.files}
+          tooltip={status().text}
+          class={quietLink}
+        >
           <span class="grid size-4 shrink-0 place-items-center">
-            <span class={`size-2 rounded-full ${status().color}`} />
+            <span class={["size-2 rounded-full", status().color]} />
           </span>
           <span class="truncate">{host() ?? "This machine"}</span>
           <span class="text-muted-foreground ml-auto text-xs">
@@ -122,7 +130,12 @@ export const AppSidebar = () => {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton as="a" href="#today" aria-label="Hangar, home">
+            <SidebarMenuButton
+              as="a"
+              href={pagePaths.today}
+              aria-label="Hangar, home"
+              class={quietLink}
+            >
               <span class="bg-primary text-primary-foreground -ml-1 grid size-6 shrink-0 place-items-center rounded-md">
                 <Logo class="size-4!" />
               </span>

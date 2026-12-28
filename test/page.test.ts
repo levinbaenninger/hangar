@@ -29,6 +29,7 @@ const host = "127.0.0.1:4000";
 describe("only the page itself may talk to dot", () => {
   it.effect.each([
     ["the page", "/", { host }, 200],
+    ["a page further in", "/skills?open=x", { host }, 200],
     ["a call from the page", rpcPath, { host, [tokenHeader]: "secret" }, 200],
     ["a call without the token", rpcPath, { host }, 403],
     [

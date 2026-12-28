@@ -65,7 +65,10 @@ export const Help = (props: { readonly children: JSX.Element }) => (
   </Tooltip>
 );
 
-export const CopyButton = (props: { readonly text: string }) => {
+export const CopyButton = (props: {
+  readonly text: string;
+  readonly label?: string;
+}) => {
   const [copied, setCopied] = createSignal(false);
   const copy = async () => {
     await navigator.clipboard.writeText(props.text);
@@ -77,7 +80,7 @@ export const CopyButton = (props: { readonly text: string }) => {
   return (
     <IconButton
       icon={copied() ? "check" : "copy"}
-      label={copied() ? "Copied" : `Copy ${props.text}`}
+      label={copied() ? "Copied" : (props.label ?? `Copy ${props.text}`)}
       onClick={() => {
         void copy();
       }}

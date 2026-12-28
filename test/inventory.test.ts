@@ -66,7 +66,7 @@ describe("what is installed", () => {
 
       expect(hex?.about).toBe("Read dictations.");
       expect(hex?.keep).toContain("Another app installed this skill");
-      expect(hex?.uninstall).toBeNull();
+      expect(hex?.remove).toBeNull();
     }).pipe(Effect.provide(NodeServices.layer))
   );
 });

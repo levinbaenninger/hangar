@@ -19,17 +19,23 @@ export const kindTitles: Record<Kind, string> = {
   tool: "Command line tools",
 };
 
+/** `opentunnel` for `anomalyco/tap/opentunnel`. */
+export const shortName = (name: string) =>
+  name.slice(name.lastIndexOf("/") + 1);
+
 /**
  * - `listed`: on a list and installed
  * - `missing`: on a list, not installed
  * - `unlisted`: installed, on no list, waiting for a decision
  * - `ignored`: installed, and the user said it needs no list
+ * - `included`: comes with an app or a plugin, so there is nothing to decide
  */
 export const ItemState = Schema.Literals([
   "listed",
   "missing",
   "unlisted",
   "ignored",
+  "included",
 ]);
 export type ItemState = typeof ItemState.Type;
 
@@ -52,11 +58,13 @@ export const Item = Schema.Struct({
   name: Schema.String,
   /** Where it comes from, its version, or why it is ignored. */
   note: Schema.String,
+  /** What it belongs with: a repo, a plugin, or a heading of the Brewfile. */
+  origin: Schema.String,
+  /** What removing it means, or null when something else is in charge of it. */
+  remove: Schema.NullOr(Schema.Literals(["uninstall", "unlist"])),
   state: ItemState,
   /** The name people know it by, such as "Visual Studio Code". */
   title: Schema.String,
-  /** The command that removes it, when there is one. */
-  uninstall: Schema.NullOr(Schema.String),
 });
 export type Item = typeof Item.Type;
 
@@ -76,11 +84,27 @@ export const TrackedFile = Schema.Struct({
 });
 export type TrackedFile = typeof TrackedFile.Type;
 
+/** An app Homebrew did not install. */
+export const OtherApp = Schema.Struct({
+  /** The same app in Homebrew, when there is one. */
+  cask: Schema.NullOr(
+    Schema.Struct({
+      about: Schema.String,
+      homepage: Schema.String,
+      /** Why Homebrew can't take the app over as it is now. */
+      hurdle: Schema.NullOr(Schema.String),
+      name: Schema.String,
+    })
+  ),
+  isFromStore: Schema.Boolean,
+  name: Schema.String,
+});
+export type OtherApp = typeof OtherApp.Type;
+
 export const Overview = Schema.Struct({
   files: Schema.Array(TrackedFile),
   host: Schema.String,
-  /** Apps Homebrew did not install: App Store, Apple, or downloaded by hand. */
-  otherApps: Schema.Array(Schema.String),
+  otherApps: Schema.Array(OtherApp),
   sections: Schema.Array(Section),
 });
 export type Overview = typeof Overview.Type;
@@ -88,14 +112,28 @@ export type Overview = typeof Overview.Type;
 export const ItemKey = Schema.Struct({ kind: Kind, name: Schema.String });
 export type ItemKey = typeof ItemKey.Type;
 
-/** What happens while things are being installed. */
-export const SetupEvent = Schema.TaggedUnion({
+/** Tells items apart, also when an app and a skill share a name. */
+export const itemId = ({ kind, name }: ItemKey) => `${kind} ${name}`;
+
+/** Work that takes a while and can fail halfway. */
+export const Task = Schema.TaggedUnion({
+  /** Installs what is on the lists and not here. */
+  Install: {},
+  /** Lets Homebrew take over apps that were downloaded by hand. */
+  Move: { apps: Schema.Array(Schema.String) },
+  /** Uninstalls things and takes them off their lists. */
+  Remove: { items: Schema.Array(ItemKey) },
+});
+export type Task = typeof Task.Type;
+
+/** What happens during a task. */
+export const TaskEvent = Schema.TaggedUnion({
   Failed: { command: Schema.String },
   Finished: { failed: Schema.Array(Schema.String) },
   Output: { line: Schema.String },
   Started: { command: Schema.String },
 });
-export type SetupEvent = typeof SetupEvent.Type;
+export type TaskEvent = typeof TaskEvent.Type;
 
 export const Protocol = Schema.Literals(["http", "https"]);
 export type Protocol = typeof Protocol.Type;
@@ -159,3 +197,23 @@ export const NetworkOverview = Schema.Struct({
   warnings: Schema.Array(Schema.String),
 });
 export type NetworkOverview = typeof NetworkOverview.Type;
+
+/** What the page can show the text of. The path is inside a folder, or empty. */
+export const Readable = Schema.Struct({
+  name: Schema.String,
+  path: Schema.String,
+  type: Schema.Literals(["file", "plugin", "skill"]),
+});
+export type Readable = typeof Readable.Type;
+
+export const Contents = Schema.Struct({
+  /** Every file in the folder. Empty for a single file. */
+  files: Schema.Array(Schema.String),
+  /** Where the file is, to open it elsewhere. */
+  location: Schema.String,
+  /** The file this is the text of. */
+  path: Schema.String,
+  /** Null when it is no text, or too long to show. */
+  text: Schema.NullOr(Schema.String),
+});
+export type Contents = typeof Contents.Type;

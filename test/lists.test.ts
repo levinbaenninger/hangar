@@ -1,6 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { insertIntoTable, removeLine } from "../src/cli/lists.ts";
+import {
+  brewfileHeadings,
+  dropFromBrewfile,
+  dropKey,
+  dropTable,
+  insertIntoTable,
+  removeLine,
+} from "../src/cli/lists.ts";
 
 const text = `# Skills
 [skills]
@@ -32,5 +39,69 @@ describe("the lists keep their comments and order", () => {
   it("takes out only the last matching line", () => {
     expect(removeLine("a\nb\na\n", "a")).toBe("a\nb\n");
     expect(removeLine("a\n", "c")).toBeUndefined();
+  });
+});
+
+const brewfile = `# Shell & Terminal
+brew "fzf"
+
+if OS.mac?
+  # Languages (all of them)
+  brew "dotnet" # the newest
+  brew "dotnet@8"
+  cask "fzf"
+end
+
+# Added with \`dot add\`
+cask "someone/tap/hex" if OS.mac?
+`;
+
+describe("taking things off a list", () => {
+  it.each([
+    ["with a comment", "brew", "dotnet", '  brew "dotnet" # the newest\n'],
+    ["with a condition", "cask", "hex", 'cask "someone/tap/hex" if OS.mac?\n'],
+    ["of the right type only", "cask", "fzf", '  cask "fzf"\n'],
+  ] as const)("finds a Brewfile line %s", (_, type, name, line) => {
+    expect(dropFromBrewfile(brewfile, type, name)).toBe(
+      brewfile.replace(line, "")
+    );
+  });
+
+  it("finds an aligned or quoted key, in its own table only", () => {
+    const agents = `[skills]
+tdd        = "a"
+"with dot.s" = "b"
+
+[ignore] # fine
+tdd = ""
+`;
+
+    expect(dropKey(agents, "skills", "tdd")).toBe(
+      agents.replace('tdd        = "a"\n', "")
+    );
+    expect(dropKey(agents, "skills", "with dot.s")).toBe(
+      agents.replace('"with dot.s" = "b"\n', "")
+    );
+    expect(dropKey(agents, "ignore", "tdd")).toBe(
+      agents.replace('tdd = ""\n', "")
+    );
+  });
+
+  it("takes a server out with its own tables and comment", () => {
+    const top = "# All servers\n\n";
+    const one = '# About one\n[s.one]\nurl = "x"\n\n[s.one.env]\nA = "1"\n\n';
+    const two = '# About two\n[s.one-more]\nurl = "y"\n';
+
+    expect(dropTable(top + one + two, "s", "one")).toBe(top + two);
+    expect(dropTable(top + one + two, "s", "one-more")).toBe(
+      `${(top + one).trimEnd()}\n`
+    );
+  });
+
+  it("knows the heading of each Brewfile line", () => {
+    const headings = brewfileHeadings(brewfile);
+
+    expect(headings.get("brew fzf")).toBe("Shell & Terminal");
+    expect(headings.get("brew dotnet@8")).toBe("Languages");
   });
 });

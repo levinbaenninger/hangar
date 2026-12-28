@@ -17,6 +17,8 @@ export class Machine extends Context.Service<
   {
     readonly home: string;
     readonly isMac: boolean;
+    /** Where apps are: `shared` is where Homebrew puts them. Empty without Mac apps. */
+    readonly appFolders: { readonly own: string; readonly shared: string };
     readonly host: string;
     /** Folders to search for programs, also when dot starts without a login shell. */
     readonly bins: readonly string[];
@@ -39,6 +41,7 @@ export class Machine extends Context.Service<
         fs.exists(bin).pipe(Effect.orElseSucceed(() => false))
       );
       return Machine.of({
+        appFolders: { own: at("~/Applications"), shared: "/Applications" },
         at,
         bins: [...new Set([...present, ...inherited.split(":")])],
         home,

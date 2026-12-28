@@ -3,7 +3,16 @@ import { For } from "solid-js";
 
 import type { Page } from "./state.ts";
 
-type Glyph = "check" | "copy" | "moon" | "refresh" | "search" | "sun" | "help";
+type Glyph =
+  | "check"
+  | "chevron"
+  | "copy"
+  | "help"
+  | "moon"
+  | "refresh"
+  | "search"
+  | "sun"
+  | "trash";
 
 // Paths from Lucide (https://lucide.dev), ISC License, Lucide Icons and Contributors.
 const paths = {
@@ -56,6 +65,7 @@ const paths = {
   ],
   tool: ["m4 17 6-6-6-6", "M12 19h8"],
   check: ["M20 6 9 17l-5-5"],
+  chevron: ["m9 18 6-6-6-6"],
   copy: [
     "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z",
     "M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2",
@@ -83,6 +93,13 @@ const paths = {
     "M20 12h2",
     "m6.34 17.66-1.41 1.41",
     "m19.07 4.93-1.41 1.41",
+  ],
+  trash: [
+    "M3 6h18",
+    "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6",
+    "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+    "M10 11v6",
+    "M14 11v6",
   ],
 } satisfies Record<Page | Glyph, readonly string[]>;
 

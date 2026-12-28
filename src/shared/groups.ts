@@ -1,3 +1,4 @@
+import { shortName } from "./domain.ts";
 import type { Item, Kind } from "./domain.ts";
 
 export const singular: Record<Kind, string> = {
@@ -17,7 +18,6 @@ export interface Group {
   readonly about: string;
 }
 
-const shortName = (name: string) => name.slice(name.lastIndexOf("/") + 1);
 const withoutVersion = (name: string) => name.replace(/@[\d.]+$/u, "");
 
 /**

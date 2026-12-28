@@ -2,7 +2,7 @@ import { styleText } from "node:util";
 
 import { Clock, Console, Effect, Ref, Result } from "effect";
 
-import { daysUntil, kindTitles } from "../shared/domain.ts";
+import { daysUntil, kindTitles, shortName } from "../shared/domain.ts";
 import type {
   ItemKey,
   ItemState,
@@ -11,13 +11,15 @@ import type {
   Section,
 } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
-import { Inventory, shortName } from "./inventory.ts";
+import { Changes } from "./changes.ts";
+import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
 import { Network } from "./network.ts";
 import { Setup } from "./setup.ts";
 import { Shell, describe } from "./shell.ts";
 import type { Unreadable } from "./shell.ts";
 import { Sync } from "./sync.ts";
+import type { Run } from "./tasks.ts";
 
 type Style = Parameters<typeof styleText>[0];
 const paint = (style: Style, text: string) =>
@@ -114,10 +116,15 @@ export const show = Effect.gen(function* () {
       ...about,
       ...sections.map(summary),
       machineSummary(machines, now),
-      ...listed("Missing", "dot apply", sections, "missing"),
+      ...listed(
+        "Missing",
+        "dot apply, or dot remove NAME",
+        sections,
+        "missing"
+      ),
       ...listed(
         "Not on the list",
-        "dot add NAME, dot ignore NAME, or uninstall it",
+        "dot add NAME, dot ignore NAME or dot remove NAME",
         sections,
         "unlisted"
       ),
@@ -167,11 +174,7 @@ export const ignore = Effect.fn("ignore")(function* (name: string) {
   }
 });
 
-const attached = (
-  steps: (
-    run: Parameters<Setup["Service"]["apply"]>[0]
-  ) => Effect.Effect<void, Unreadable>
-) =>
+const attached = <E>(steps: (run: Run) => Effect.Effect<void, E>) =>
   Effect.gen(function* () {
     const shell = yield* Shell;
     const failed = yield* Ref.make<readonly string[]>([]);
@@ -199,6 +202,25 @@ const attached = (
 
 export const apply = Setup.use((setup) => attached(setup.apply));
 export const update = Setup.use((setup) => attached(setup.update));
+
+export const remove = Effect.fn("remove")(function* (name: string) {
+  const changes = yield* Changes;
+  const inventory = yield* Inventory;
+  const found = (yield* inventory.sections)
+    .flatMap((section) => section.items)
+    .filter((item) => item.name === name || shortName(item.name) === name);
+  const removable = found.filter((item) => item.remove !== null);
+  if (removable.length !== 1) {
+    const kinds = removable.map((item) => kindTitles[item.kind]).join(", ");
+    return yield* new DotError({
+      message:
+        removable.length === 0
+          ? `nothing called '${name}' can be removed.`
+          : `'${name}' is in several lists: ${kinds}. Pick one with \`dot open\`.`,
+    });
+  }
+  yield* attached((run) => changes.remove(removable, run));
+});
 
 export const mise = Effect.fn("mise")(function* (...args: string[]) {
   const shell = yield* Shell;

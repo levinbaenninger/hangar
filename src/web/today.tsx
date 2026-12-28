@@ -1,12 +1,12 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-solid";
+import { useAtomValue } from "@effect/atom-solid";
 import type { JSX } from "@solidjs/web";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { For, Show, createMemo, createSignal } from "solid-js";
 
-import { daysUntil, kindTitles } from "../shared/domain.ts";
+import { daysUntil, itemId, kindTitles } from "../shared/domain.ts";
 import type { Group } from "../shared/groups.ts";
-import { Button } from "./components/ui/button.tsx";
+import { Button, buttonVariants } from "./components/ui/button.tsx";
 import {
   Empty,
   EmptyDescription,
@@ -20,19 +20,18 @@ import type { Choice } from "./decide.ts";
 import { EntryIcon } from "./entry-icon.tsx";
 import { Icon } from "./icons.tsx";
 import { Part } from "./page.tsx";
+import { usePanel } from "./panel.ts";
+import { installPlan, removePlan, useStart } from "./plans.ts";
 import {
   connectionAtom,
-  goTo,
   groupsAtom,
-  installAtom,
-  itemId,
   missingAtom,
   networkAtom,
-  openIdAtom,
   overviewAtom,
+  pagePaths,
 } from "./state.ts";
 import type { Page } from "./state.ts";
-import { Help } from "./tips.tsx";
+import { Help, IconButton } from "./tips.tsx";
 
 /** Something that breaks, or soon will, unless the user does something. */
 interface Concern {
@@ -139,7 +138,8 @@ const Row = (props: {
 );
 
 const ConcernRow = (props: { readonly concern: Concern }) => {
-  const install = useAtomSet(() => installAtom);
+  const missing = useAtomValue(() => missingAtom);
+  const start = useStart();
   return (
     <li>
       <Row
@@ -154,23 +154,30 @@ const ConcernRow = (props: { readonly concern: Concern }) => {
         <Show when={props.concern.action === "install"}>
           <Button
             size="sm"
+            variant="ghost"
+            class="text-muted-foreground"
             onClick={() => {
-              install();
+              start(removePlan(missing()));
+            }}
+          >
+            Take off the list
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              start(installPlan);
             }}
           >
             Install
           </Button>
         </Show>
         <Show when={props.concern.action === "machines"}>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              goTo("machines");
-            }}
+          <a
+            href={pagePaths.machines}
+            class={buttonVariants({ size: "sm", variant: "outline" })}
           >
             Renew
-          </Button>
+          </a>
         </Show>
       </Row>
     </li>
@@ -188,7 +195,8 @@ const keepHint = (group: Group) => {
 
 const GroupRow = (props: { readonly group: Group }) => {
   const decide = useDecide();
-  const open = useAtomSet(() => openIdAtom);
+  const panel = usePanel();
+  const start = useStart();
   const [expanded, setExpanded] = createSignal(false);
   const expandedText = () => (expanded() ? "true" : "false");
   const first = () => props.group.items.at(0);
@@ -232,7 +240,7 @@ const GroupRow = (props: { readonly group: Group }) => {
             onKeyDown={onKeyDown}
             onClick={() => {
               if (isSingle()) {
-                open(itemId(first() ?? { kind: "app", name: "" }));
+                panel.show(itemId(first() ?? { kind: "app", name: "" }));
               } else {
                 setExpanded((isOpen) => !isOpen);
               }
@@ -271,6 +279,15 @@ const GroupRow = (props: { readonly group: Group }) => {
         >
           Ignore
         </Button>
+        <Show when={props.group.items.every((item) => item.remove !== null)}>
+          <IconButton
+            icon="trash"
+            label={`Uninstall ${props.group.title}`}
+            onClick={() => {
+              start(removePlan(props.group.items));
+            }}
+          />
+        </Show>
       </Row>
       <Show when={expanded()}>
         <ul class="mb-2 ml-13.5 grid gap-1">
@@ -281,7 +298,7 @@ const GroupRow = (props: { readonly group: Group }) => {
                   type="button"
                   class="text-muted-foreground hover:text-foreground text-left text-sm underline-offset-4 hover:underline"
                   onClick={() => {
-                    open(itemId(item));
+                    panel.show(itemId(item));
                   }}
                 >
                   {item.title}

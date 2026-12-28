@@ -1,5 +1,7 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-solid";
-import { Show } from "solid-js";
+import { useAtomSet } from "@effect/atom-solid";
+import { Title } from "@solidjs/meta";
+import { useRouteMatches } from "@solidjs/router";
+import { Show, createMemo } from "solid-js";
 
 import {
   Breadcrumb,
@@ -13,27 +15,28 @@ import { Kbd } from "./components/ui/kbd.tsx";
 import { SidebarTrigger } from "./components/ui/sidebar.tsx";
 import { Icon } from "./icons.tsx";
 import { useRefresh } from "./refresh.ts";
-import {
-  installedPages,
-  pageAtom,
-  pageTitles,
-  paletteOpenAtom,
-} from "./state.ts";
+import { installedPages, pageTitles, paletteOpenAtom } from "./state.ts";
 import { isDark, setTheme } from "./theme.ts";
 import { IconButton } from "./tips.tsx";
 
 const Crumbs = () => {
-  const page = useAtomValue(() => pageAtom);
+  const matches = useRouteMatches();
+  const page = createMemo(() => matches().at(-1)?.route.info?.page);
+  const title = () => {
+    const now = page();
+    return now === undefined ? "No such page" : pageTitles[now];
+  };
   return (
     <Breadcrumb class="min-w-0">
+      <Title>{`${title()} · Hangar`}</Title>
       <BreadcrumbList class="flex-nowrap">
-        <Show when={installedPages.includes(page())}>
+        <Show when={installedPages.some((one) => one === page())}>
           <BreadcrumbItem class="max-sm:hidden">Installed</BreadcrumbItem>
           <BreadcrumbSeparator class="max-sm:hidden" />
         </Show>
         <BreadcrumbItem class="min-w-0">
           <BreadcrumbPage class="truncate font-medium">
-            {pageTitles[page()]}
+            {title()}
           </BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>

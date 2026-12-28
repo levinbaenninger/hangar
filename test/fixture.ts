@@ -1,15 +1,23 @@
 import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Ref, Stream } from "effect";
+import type { PlatformError } from "effect/PlatformError";
 
+import { Casks } from "../src/cli/casks.ts";
+import { Changes } from "../src/cli/changes.ts";
+import { Contents } from "../src/cli/contents.ts";
 import { Inventory } from "../src/cli/inventory.ts";
 import { Lists } from "../src/cli/lists.ts";
 import { Machine } from "../src/cli/machine.ts";
 import { Network } from "../src/cli/network.ts";
 import { Setup } from "../src/cli/setup.ts";
 import { Shell, Unreadable, describe } from "../src/cli/shell.ts";
+import { Skills } from "../src/cli/skills.ts";
 import { Sync } from "../src/cli/sync.ts";
 
-const brewfile = `brew "python" # runs things
+const brewfile = `# Languages
+brew "python" # runs things
+
+# Desktop
 cask "linear" if OS.mac?
 cask "zed" if OS.mac?
 `;
@@ -41,8 +49,41 @@ const node = (name: string, online: boolean, ip: string) => ({
   TailscaleIPs: [ip],
 });
 
+/** An entry of Homebrew's list of apps. */
+export const cask = (token: string, app: string, bundleId: string) => ({
+  artifacts: [{ app: [app] }, { uninstall: [{ quit: bundleId }] }],
+  auto_updates: true,
+  deprecated: false,
+  desc: null,
+  disabled: false,
+  homepage: "https://example.com",
+  token,
+  version: "2.0,1",
+});
+
 /** What the fake machine answers. A command that is not here fails. */
 const answers: Record<string, string> = {
+  "brew info --json=v2 --installed": JSON.stringify({
+    casks: [
+      {
+        artifacts: [{ app: ["Linear.app"] }],
+        desc: "Plans things",
+        full_token: "linear",
+        homepage: "https://linear.app",
+        name: ["Linear"],
+        token: "linear",
+      },
+      {
+        artifacts: [],
+        desc: null,
+        full_token: "someone/tap/figma",
+        homepage: null,
+        name: ["Figma"],
+        token: "figma",
+      },
+    ],
+    formulae: [],
+  }),
   "brew leaves --installed-on-request":
     "python@3.15\njq\nanomalyco/tap/opentunnel\n",
   "lsof -a -p 7,8 -d cwd -Fpn": "p7\nfcwd\nn/code/facet\np8\nfcwd\nn/\n",
@@ -82,14 +123,27 @@ const answer = (command: string) => {
   if (command.startsWith("brew bundle list --formula")) {
     return "python\n";
   }
+  if (command.startsWith("plutil -extract CFBundleIdentifier")) {
+    return command.includes("Rex.app") ? "com.rex\n" : "com.other\n";
+  }
+  if (command.startsWith("plutil")) {
+    return "1.0\n";
+  }
   if (command.startsWith("git -C")) {
     return "";
   }
   return answers[command];
 };
 
-/** Installs nothing: it writes down what it was asked to run. */
-export const makeShell = (home: string, ran: Ref.Ref<readonly string[]>) =>
+/** What a command leaves behind on the fake machine, and whether it worked. */
+type Effects = (command: string) => Effect.Effect<boolean>;
+
+/** It writes down what it was asked to run, and does little else. */
+export const makeShell = (
+  home: string,
+  ran: Ref.Ref<readonly string[]>,
+  effects: Effects
+) =>
   Shell.of({
     attached: (...command) =>
       Ref.update(ran, (all) => [...all, describe(command)]).pipe(
@@ -97,12 +151,12 @@ export const makeShell = (home: string, ran: Ref.Ref<readonly string[]>) =>
       ),
     lines: (...command) =>
       Stream.fromEffect(
-        Ref.update(ran, (all) => [...all, describe(command)])
+        Ref.update(ran, (all) => [...all, describe(command)]).pipe(
+          Effect.andThen(effects(describe(command)))
+        )
       ).pipe(
-        Stream.flatMap(() =>
-          command[0] === "npx"
-            ? Stream.make("no such repo", false)
-            : Stream.make("done", true)
+        Stream.flatMap((worked) =>
+          worked ? Stream.make("done", true) : Stream.make("no luck", false)
         )
       ),
     read: (...command) => {
@@ -120,6 +174,21 @@ export const makeShell = (home: string, ran: Ref.Ref<readonly string[]>) =>
     },
     which: (program) => Effect.succeedSome(`${home}/brew/bin/${program}`),
   });
+
+/** A plugin that Claude doesn't list, because T3 Code loads it. */
+export const addPstack = Effect.fnUntraced(function* (machine: {
+  readonly write: (
+    path: string,
+    content: string
+  ) => Effect.Effect<void, PlatformError>;
+}) {
+  const folder = "~/.local/share/t3-pstack/plugin";
+  yield* machine.write(
+    `${folder}/.claude-plugin/plugin.json`,
+    JSON.stringify({ name: "t3-pstack" })
+  );
+  yield* machine.write(`${folder}/skills/tdd/SKILL.md`, skill("Another one."));
+});
 
 /** A home folder with a few apps, tools and skills, and commands that only pretend. */
 export const makeMachine = Effect.gen(function* () {
@@ -155,6 +224,19 @@ export const makeMachine = Effect.gen(function* () {
       mcpServers: { paper: { command: "paper", type: "stdio" } },
     })
   );
+  yield* write("~/Shared/Linear.app/Contents/Info.plist", "");
+  yield* write("~/Shared/Rex.app/Contents/Info.plist", "");
+  yield* write("~/Shared/Steam.app/Contents/Info.plist", "");
+  yield* write(
+    "~/.cache/dot/casks.json",
+    JSON.stringify([
+      cask("rex", "Rex.app", "com.rex"),
+      cask("rex@beta", "Rex.app", "com.rex"),
+      cask("steam", "Steam.app", "com.valve"),
+    ])
+  );
+  yield* write("~/.agents/skills/rex/SKILL.md", skill("Drives Rex."));
+  yield* write("~/.zshrc", "# mine\nalias ll=ls\n");
   yield* write("~/brew/Cellar/python@3.15/3.15.3/bin/python3", "");
   yield* fs.makeDirectory(at("~/brew/opt"));
   yield* fs.symlink("../Cellar/python@3.15/3.15.3", at("~/brew/opt/python"));
@@ -162,17 +244,42 @@ export const makeMachine = Effect.gen(function* () {
   yield* fs.symlink("linear", at("~/brew/Caskroom/linear-linear"));
   yield* fs.makeDirectory(at("~/brew/Caskroom/figma"));
 
+  /** brew refuses to remove python, and no repo has what the lists want. */
+  const effects = Effect.fnUntraced(function* (command: string) {
+    const words = command.split(" ");
+    const last = words.at(-1) ?? "";
+    if (command.startsWith("brew uninstall --cask")) {
+      yield* fs.remove(at(`~/brew/Caskroom/${last}`), { recursive: true });
+    }
+    if (command.startsWith("brew install --cask --adopt")) {
+      yield* fs.makeDirectory(at(`~/brew/Caskroom/${last}`));
+    }
+    if (command.includes("skills@latest remove")) {
+      yield* fs.remove(at("~/.agents/skills/tdd"), { recursive: true });
+    }
+    return !command.includes("skills@latest add") && last !== "python";
+  }, Effect.orDie);
+
   const ran = yield* Ref.make<readonly string[]>([]);
   const base = Layer.mergeAll(
     Layer.succeed(
       Machine,
-      Machine.of({ at, bins: [], home, host: "test", isMac: true })
+      Machine.of({
+        appFolders: { own: at("~/Applications"), shared: at("~/Shared") },
+        at,
+        bins: [],
+        home,
+        host: "test",
+        isMac: true,
+      })
     ),
-    Layer.succeed(Shell, makeShell(home, ran))
+    Layer.succeed(Shell, makeShell(home, ran, effects))
   );
-  const layer = Setup.layer.pipe(
+  const layer = Layer.mergeAll(Setup.layer, Changes.layer, Contents.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
-    Layer.provideMerge(Layer.mergeAll(Lists.layer, Sync.layer)),
+    Layer.provideMerge(
+      Layer.mergeAll(Lists.layer, Sync.layer, Skills.layer, Casks.layer)
+    ),
     Layer.provideMerge(base),
     Layer.provideMerge(NodeServices.layer)
   );

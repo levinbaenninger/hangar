@@ -3,14 +3,15 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { AsyncResult, Atom, AtomRpc } from "effect/reactivity";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
-import { kindTitles } from "../shared/domain.ts";
+import { itemId, kindTitles } from "../shared/domain.ts";
 import type {
   Item,
-  ItemKey,
   ItemState,
   Kind,
+  OtherApp,
   Overview,
-  SetupEvent,
+  Task,
+  TaskEvent,
   TrackedFile,
 } from "../shared/domain.ts";
 import { toGroups } from "../shared/groups.ts";
@@ -39,11 +40,7 @@ export class DotClient extends AtomRpc.Service<DotClient>()(
 export type Entry =
   | { readonly type: "item"; readonly id: string; readonly item: Item }
   | { readonly type: "file"; readonly id: string; readonly file: TrackedFile }
-  | { readonly type: "other"; readonly id: string; readonly name: string };
-
-export type ItemEntry = Extract<Entry, { readonly type: "item" }>;
-
-export const itemId = ({ kind, name }: ItemKey) => `${kind} ${name}`;
+  | { readonly type: "other"; readonly id: string; readonly app: OtherApp };
 
 export const entryName = (entry: Entry) => {
   switch (entry.type) {
@@ -54,7 +51,7 @@ export const entryName = (entry: Entry) => {
       return entry.file.path;
     }
     case "other": {
-      return entry.name;
+      return entry.app.name;
     }
     default: {
       return entry satisfies never;
@@ -65,6 +62,7 @@ export const entryName = (entry: Entry) => {
 /** Calls that change something name these keys, so what they changed is loaded again. */
 export const overviewKeys = ["overview"];
 export const networkKeys = ["network"];
+const iconKeys = ["icons"];
 
 export const overviewAtom = DotClient.query("Overview", undefined, {
   reactivityKeys: overviewKeys,
@@ -75,7 +73,9 @@ export const networkAtom = DotClient.query("Network", undefined, {
 }).pipe(Atom.keepAlive);
 
 export const iconsAtom = Atom.map(
-  DotClient.query("Icons", undefined).pipe(Atom.keepAlive),
+  DotClient.query("Icons", undefined, { reactivityKeys: iconKeys }).pipe(
+    Atom.keepAlive
+  ),
   (result) =>
     AsyncResult.getOrElse(result, (): Readonly<Record<string, string>> => ({}))
 );
@@ -145,9 +145,9 @@ const toEntries = (
       return { id, item: { ...item, state }, type: "item" };
     })
   ),
-  ...overview.otherApps.map((name): Entry => ({
-    id: `other ${name}`,
-    name,
+  ...overview.otherApps.map((app): Entry => ({
+    app,
+    id: `other ${app.name}`,
     type: "other",
   })),
   ...overview.files.map((file): Entry => ({
@@ -201,28 +201,21 @@ export const pageTitles: Record<Page, string> = {
   today: "Today",
 };
 
+export const pagePaths: Record<Page, string> = {
+  app: "/apps",
+  files: "/files",
+  machines: "/machines",
+  mcp: "/mcp",
+  npm: "/npm",
+  other: "/other-apps",
+  plugin: "/plugins",
+  skill: "/skills",
+  today: "/",
+  tool: "/tools",
+};
+
 /** The lists of what is on this machine. */
 export const installedPages: readonly Page[] = pages.slice(3);
-
-const pageInAddress = (): Page =>
-  pages.find((page) => `#${page}` === location.hash) ?? "today";
-
-/** Follows the address, so reloading and going back work. */
-export const pageAtom = Atom.make((get): Page => {
-  const follow = () => {
-    get.setSelf(pageInAddress());
-    scrollTo({ top: 0 });
-  };
-  addEventListener("hashchange", follow);
-  get.addFinalizer(() => {
-    removeEventListener("hashchange", follow);
-  });
-  return pageInAddress();
-}).pipe(Atom.keepAlive);
-
-export const goTo = (page: Page) => {
-  location.hash = page;
-};
 
 /** The page that lists an entry. */
 export const pageOf = (entry: Entry): Page => {
@@ -238,15 +231,6 @@ export const pageEntriesAtom = Atom.family((page: Page) =>
   )
 );
 
-/** The entry the side panel shows. */
-export const openIdAtom = Atom.make<string | undefined>(undefined).pipe(
-  Atom.keepAlive
-);
-export const openEntryAtom = Atom.make((get) => {
-  const id = get(openIdAtom);
-  return get(entriesAtom).find((entry) => entry.id === id);
-});
-
 export const keepAtom = DotClient.mutation("Keep");
 export const ignoreAtom = DotClient.mutation("Ignore");
 export const undoAtom = DotClient.mutation("Undo");
@@ -257,16 +241,16 @@ export interface LogLine {
   readonly text: string;
   readonly type: "command" | "output" | "failure";
 }
-export interface SetupLog {
+export interface TaskLog {
   readonly failed: readonly string[];
   readonly finished: boolean;
   readonly lines: readonly LogLine[];
 }
-export const emptyLog: SetupLog = { failed: [], finished: false, lines: [] };
+export const emptyLog: TaskLog = { failed: [], finished: false, lines: [] };
 const maxLines = 500;
 
-export const addToLog = (log: SetupLog, event: SetupEvent): SetupLog => {
-  const withLine = (type: LogLine["type"], text: string): SetupLog => ({
+export const addToLog = (log: TaskLog, event: TaskEvent): TaskLog => {
+  const withLine = (type: LogLine["type"], text: string): TaskLog => ({
     ...log,
     lines: [...log.lines, { text, type }].slice(-maxLines),
   });
@@ -289,15 +273,53 @@ export const addToLog = (log: SetupLog, event: SetupEvent): SetupLog => {
   }
 };
 
-export const installAtom = DotClient.runtime
+/** Runs a task and collects what it says. */
+export const taskAtom = DotClient.runtime
   .fn(
-    () =>
+    (task: Task) =>
       Stream.unwrap(
-        DotClient.use((client) => Effect.succeed(client("Install", undefined)))
+        DotClient.use((client) => Effect.succeed(client("Perform", { task })))
       ).pipe(Stream.scan(() => emptyLog, addToLog)),
-    { reactivityKeys: [...overviewKeys, ...networkKeys] }
+    { reactivityKeys: [...overviewKeys, ...networkKeys, ...iconKeys] }
   )
   .pipe(Atom.keepAlive);
+
+/** A task with the words the dialog needs for it. */
+export interface Plan {
+  readonly task: Task;
+  /** Left out when it needs no question. */
+  readonly ask?: {
+    readonly action: string;
+    readonly text: string;
+    readonly title: string;
+  };
+  readonly doing: string;
+  readonly done: string;
+  readonly failed: string;
+  /** What it is about, when the title only counts them. */
+  readonly names: readonly string[];
+  /** Does the same in a terminal, where it can ask for a password. */
+  readonly terminal: string | null;
+}
+/** What the dialog asks about, does, or has done. */
+export const planAtom = Atom.make<Plan | undefined>(undefined).pipe(
+  Atom.keepAlive
+);
+
+/** What a skill, a plugin or a file has inside. */
+export const contentsAtom = Atom.family((id: string) => {
+  const [type = "", name = "", path = ""] = id.split("\n");
+  return DotClient.query("Read", {
+    name,
+    path,
+    type: type === "file" || type === "plugin" ? type : "skill",
+  });
+});
+export const contentsId = (
+  type: "file" | "plugin" | "skill",
+  name: string,
+  path: string
+) => [type, name, path].join("\n");
 
 const isType = <T extends Entry["type"]>(
   entry: Entry,

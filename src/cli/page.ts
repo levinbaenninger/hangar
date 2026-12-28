@@ -26,6 +26,7 @@ import {
 } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import type { Task } from "../shared/domain.ts";
 import {
   DotError,
   DotRpcs,
@@ -33,6 +34,8 @@ import {
   rpcPath,
   tokenHeader,
 } from "../shared/rpc.ts";
+import { Changes } from "./changes.ts";
+import { Contents } from "./contents.ts";
 import { Icons } from "./icons.ts";
 import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
@@ -42,6 +45,7 @@ import { Setup } from "./setup.ts";
 import { Shell } from "./shell.ts";
 import type { Unreadable } from "./shell.ts";
 import { Sync } from "./sync.ts";
+import { asEvents } from "./tasks.ts";
 
 const pageFile = fileURLToPath(new URL("dot.html", import.meta.url));
 export const tokenPlaceholder = "%DOT_TOKEN%";
@@ -78,7 +82,9 @@ export const guard = (token: string) =>
         const isLocal = /^127\.0\.0\.1:\d+$/u.test(host);
         const isOwn =
           headers.origin === undefined || headers.origin === `http://${host}`;
-        const isCall = request.url !== "/";
+        // Every other address is a page, and all of them are the same file.
+        const isCall =
+          request.method !== "GET" || request.url.startsWith(rpcPath);
         if (!isLocal || !isOwn || (isCall && headers[tokenHeader] !== token)) {
           return HttpServerResponse.text("Not allowed", { status: 403 });
         }
@@ -149,38 +155,38 @@ class Visitors extends Context.Service<
 /** Answers the page. */
 const handlers = DotRpcs.toLayer(
   Effect.gen(function* () {
+    const changes = yield* Changes;
+    const contents = yield* Contents;
     const icons = yield* Icons;
     const inventory = yield* Inventory;
     const network = yield* Network;
     const lists = yield* Lists;
     const setup = yield* Setup;
+    const shell = yield* Shell;
     const sync = yield* Sync;
     const visitors = yield* Visitors;
-    const installing = yield* Ref.make(false);
+    const working = yield* Ref.make(false);
+
+    const perform = (task: Task) => {
+      switch (task._tag) {
+        case "Install": {
+          return setup.events;
+        }
+        case "Move": {
+          return asEvents(shell, (run) => changes.move(task.apps, run));
+        }
+        case "Remove": {
+          return asEvents(shell, (run) => changes.remove(task.items, run));
+        }
+        default: {
+          return task satisfies never;
+        }
+      }
+    };
 
     return DotRpcs.of({
       Icons: () => readable(icons.all),
       Ignore: (item) => readable(inventory.ignore(item)),
-      Install: () =>
-        Stream.unwrap(
-          Effect.gen(function* () {
-            const busy = yield* Effect.acquireRelease(
-              Ref.getAndSet(installing, true),
-              (wasBusy) => Ref.set(installing, wasBusy)
-            );
-            return busy
-              ? Stream.fail(
-                  new DotError({
-                    message: "Something is being installed already.",
-                  })
-                )
-              : setup.events.pipe(
-                  Stream.mapError(
-                    (error) => new DotError({ message: error.message })
-                  )
-                );
-          })
-        ),
       Keep: (item) => readable(inventory.keep(item)),
       // Without Tailscale the page still works, and says what is wrong.
       Network: () =>
@@ -197,6 +203,25 @@ const handlers = DotRpcs.toLayer(
           )
         ),
       Overview: () => readable(inventory.overview),
+      Perform: ({ task }) =>
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const wasWorking = yield* Effect.acquireRelease(
+              Ref.getAndSet(working, true),
+              (before) => (before ? Effect.void : Ref.set(working, false))
+            );
+            return wasWorking
+              ? Stream.fail(
+                  new DotError({ message: "Something else is still running." })
+                )
+              : perform(task).pipe(
+                  Stream.mapError(
+                    (error) => new DotError({ message: error.message })
+                  )
+                );
+          })
+        ),
+      Read: (target) => readable(contents.read(target)),
       SharePort: ({ port }) => readable(network.share(port, "http")),
       StopSharing: ({ port }) => readable(network.stopSharing(port)),
       SyncProblems: () =>
@@ -218,7 +243,7 @@ const handlers = DotRpcs.toLayer(
 const html = (token: string) =>
   HttpRouter.add(
     "GET",
-    "/",
+    "/*",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const page = yield* fs.readFileString(pageFile);

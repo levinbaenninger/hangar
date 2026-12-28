@@ -22,7 +22,7 @@ export class Unreadable extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-type Command = readonly [program: string, ...args: string[]];
+export type Command = readonly [program: string, ...args: string[]];
 
 export const describe = (command: Command) => command.join(" ");
 

@@ -18,7 +18,10 @@ export const EntryIcon = (props: {
       when={icons()[props.id]}
       fallback={
         <span
-          class={`bg-muted text-muted-foreground grid shrink-0 place-items-center rounded-lg ${size()}`}
+          class={[
+            "bg-muted text-muted-foreground grid shrink-0 place-items-center rounded-lg",
+            size(),
+          ]}
         >
           <Icon
             name={props.page}
@@ -27,7 +30,7 @@ export const EntryIcon = (props: {
         </span>
       }
     >
-      {(icon) => <img src={icon()} alt="" class={`shrink-0 ${size()}`} />}
+      {(icon) => <img src={icon()} alt="" class={["shrink-0", size()]} />}
     </Show>
   );
 };

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Opens the page on a copy of this setup, so clicks don't reach the real lists,
-# which are pushed automatically. Tailscale is still the real one: sharing a port
-# here shares it for real. Prints the address.
+# which are pushed automatically. Tailscale, Homebrew and npm tools are still the
+# real ones: sharing a port or uninstalling an app here does it for real. Skills,
+# plugins and MCP servers are copies. Prints the address.
 set -e
 cd "$(dirname "$0")/.."
 copy="${TMPDIR:-/tmp}/dot-sandbox"
@@ -20,6 +21,12 @@ cp ~/.claude/plugins/*.json "$copy/.claude/plugins/"
 jq '{mcpServers}' ~/.claude.json >"$copy/.claude.json"
 cp ~/.codex/config.toml "$copy/.codex/"
 cp -R "$HOME/$state" "$copy/$state"
+mkdir -p "$copy/.local/share"
+[ ! -d ~/.local/share/t3-pstack ] ||
+  cp -R ~/.local/share/t3-pstack "$copy/.local/share/"
+for file in .zshrc .zshenv .zprofile .gitconfig .config/nvim .config/starship.toml; do
+  [ ! -e ~/"$file" ] || cp -RL ~/"$file" "$copy/$file"
+done
 [ ! -d ~/.cache/dot/icons ] || cp -R ~/.cache/dot/icons "$copy/.cache/dot/"
 ln -s ~/.vite-plus "$copy/.vite-plus"
 

@@ -1,8 +1,13 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-solid";
+import { useAtomValue } from "@effect/atom-solid";
 import type { JSX } from "@solidjs/web";
-import { For, Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch, createMemo } from "solid-js";
 
-import type { Item, ItemState, TrackedFile } from "../shared/domain.ts";
+import type {
+  Item,
+  ItemState,
+  OtherApp,
+  TrackedFile,
+} from "../shared/domain.ts";
 import { singular } from "../shared/groups.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -12,16 +17,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "./components/ui/sheet.tsx";
+import { ContentsPart } from "./contents.tsx";
 import { canKeep, useDecide } from "./decide.ts";
 import { EntryIcon } from "./entry-icon.tsx";
-import {
-  entryName,
-  ifType,
-  installAtom,
-  openEntryAtom,
-  openIdAtom,
-  pageOf,
-} from "./state.ts";
+import { usePanel } from "./panel.ts";
+import { installPlan, movePlan, removePlan, useStart } from "./plans.ts";
+import { entriesAtom, entryName, ifType, pageOf } from "./state.ts";
 import type { Entry } from "./state.ts";
 import { Command } from "./tips.tsx";
 
@@ -74,14 +75,14 @@ const Task = (props: {
 
 const Actions = (props: { readonly item: Item }) => {
   const decide = useDecide();
-  const install = useAtomSet(() => installAtom);
+  const start = useStart();
   const whyNot = () =>
     typeof props.item.keep === "string" ? props.item.keep : undefined;
   return (
     <Switch>
       <Match when={props.item.state === "unlisted"}>
         <div class="grid gap-2.5">
-          <div class="grid auto-cols-fr grid-flow-col gap-2">
+          <div class="grid max-w-85 auto-cols-fr grid-flow-col gap-2">
             <Show when={canKeep(props.item)}>
               <Button
                 onClick={() => {
@@ -108,7 +109,7 @@ const Actions = (props: { readonly item: Item }) => {
       <Match when={props.item.state === "missing"}>
         <Button
           onClick={() => {
-            install();
+            start(installPlan);
           }}
         >
           Install
@@ -120,6 +121,7 @@ const Actions = (props: { readonly item: Item }) => {
 
 const states: Record<Exclude<ItemState, "unlisted">, string> = {
   ignored: "Ignored",
+  included: "Needs no list",
   listed: "On your list",
   missing: "Missing here",
 };
@@ -129,7 +131,7 @@ const host = (url: string) =>
 
 /** What the note of an item is about. Apps and tools have none. */
 const noteLabel = ({ kind, state }: Item) => {
-  if (state === "ignored") {
+  if (state === "ignored" || state === "included") {
     return "Reason";
   }
   if (kind === "mcp") {
@@ -156,12 +158,33 @@ const itemFacts = (item: Item): readonly Fact[] => [
     : [{ label: "Website", link: item.homepage, text: host(item.homepage) }]),
 ];
 
-const uninstallNote = ({ keep, state }: Item) =>
-  state === "listed" && typeof keep !== "string"
-    ? `Then delete its line in ${keep.file}.`
-    : undefined;
-
 const Rule = () => <hr class="border-border" />;
+
+const RemoveButton = (props: { readonly item: Item }) => {
+  const start = useStart();
+  return (
+    <Show when={props.item.remove}>
+      {(kind) => (
+        <Button
+          variant={kind() === "uninstall" ? "destructive" : "outline"}
+          size="sm"
+          class="justify-self-start"
+          onClick={() => {
+            start(removePlan([props.item]));
+          }}
+        >
+          {kind() === "uninstall" ? "Uninstall" : "Take off the list"}
+        </Button>
+      )}
+    </Show>
+  );
+};
+
+/** Skills and plugins that are here can be looked into. */
+const readable = ({ kind, name, state }: Item) =>
+  (kind === "skill" || kind === "plugin") && state !== "missing"
+    ? { name, type: kind }
+    : undefined;
 
 const ItemDetail = (props: { readonly item: Item }) => (
   <>
@@ -173,15 +196,12 @@ const ItemDetail = (props: { readonly item: Item }) => (
       <Rule />
       <Facts facts={itemFacts(props.item)} />
     </Show>
-    <Show when={props.item.uninstall}>
-      {(command) => (
+    <RemoveButton item={props.item} />
+    <Show when={readable(props.item)}>
+      {(target) => (
         <>
           <Rule />
-          <Task
-            title="Uninstall"
-            command={command()}
-            note={uninstallNote(props.item)}
-          />
+          <ContentsPart target={target()} />
         </>
       )}
     </Show>
@@ -202,8 +222,65 @@ const FileDetail = (props: { readonly file: TrackedFile }) => (
       title="Undo the last change"
       command={`dot undo ${props.file.path}`}
     />
+    <Show when={props.file.type !== "absent"}>
+      <Rule />
+      <ContentsPart target={{ name: props.file.path, type: "file" }} />
+    </Show>
   </>
 );
+
+const OtherDetail = (props: { readonly app: OtherApp }) => {
+  const start = useStart();
+  const cask = () => props.app.cask;
+  const facts = (): readonly Fact[] => {
+    const found = cask();
+    return [
+      {
+        label: "Source",
+        text: props.app.isFromStore ? "App Store" : "Downloaded",
+      },
+      ...(found
+        ? [
+            { label: "Homebrew", text: found.name },
+            {
+              label: "Website",
+              link: found.homepage,
+              text: host(found.homepage),
+            },
+          ]
+        : [{ label: "Homebrew", text: "Not found" }]),
+    ];
+  };
+  return (
+    <>
+      <Show when={cask()?.about}>{(about) => <p>{about()}</p>}</Show>
+      <Show when={cask()}>
+        {(found) => (
+          <Show
+            when={found().hurdle}
+            fallback={
+              <Button
+                onClick={() => {
+                  start(movePlan([props.app.name]));
+                }}
+              >
+                Move to Homebrew
+              </Button>
+            }
+          >
+            {(hurdle) => (
+              <p class="text-muted-foreground">
+                Can't move to Homebrew yet. {hurdle()}
+              </p>
+            )}
+          </Show>
+        )}
+      </Show>
+      <Rule />
+      <Facts facts={facts()} />
+    </>
+  );
+};
 
 const fileKinds: Record<TrackedFile["type"], string> = {
   absent: "Tracked, but not on this machine",
@@ -224,22 +301,35 @@ const subtitle = (entry: Entry): JSX.Element => {
     : `Changed ${when.format(changedAt)}`;
 };
 
+/** Text needs more room than facts. */
+const hasContents = (entry: Entry | undefined) =>
+  entry?.type === "file" ||
+  (entry?.type === "item" && readable(entry.item) !== undefined);
+
 /** Explains one entry in a panel beside the page. */
 export const EntryDetail = () => {
-  const selected = useAtomValue(() => openEntryAtom);
-  const open = useAtomSet(() => openIdAtom);
+  const entries = useAtomValue(() => entriesAtom);
+  const panel = usePanel();
+  const selected = createMemo(() =>
+    entries().find((entry) => entry.id === panel.openId())
+  );
   return (
     <Sheet
       open={selected() !== undefined}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
-          open(undefined);
+          panel.close();
         }
       }}
     >
       <SheetContent
         initialFocus="content"
-        class="w-full gap-0 overflow-y-auto outline-none sm:max-w-sm"
+        class={[
+          "gap-0 overflow-y-auto outline-none data-[side=right]:w-full",
+          hasContents(selected())
+            ? "data-[side=right]:sm:max-w-2xl"
+            : "data-[side=right]:sm:max-w-sm",
+        ].join(" ")}
       >
         <Show when={selected()}>
           {(entry) => (
@@ -263,16 +353,8 @@ export const EntryDetail = () => {
                   <Match when={ifType(entry(), "file")}>
                     {(found) => <FileDetail file={found().file} />}
                   </Match>
-                  <Match when={entry().type === "other"}>
-                    <Facts
-                      facts={[
-                        { label: "Source", text: "App Store or a download" },
-                        {
-                          label: "List",
-                          text: "None, Homebrew can't install it",
-                        },
-                      ]}
-                    />
+                  <Match when={ifType(entry(), "other")}>
+                    {(found) => <OtherDetail app={found().app} />}
                   </Match>
                 </Switch>
               </div>
