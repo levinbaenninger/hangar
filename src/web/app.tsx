@@ -277,10 +277,10 @@ export const App = () => {
   });
 
   return (
-    <div class="mx-auto grid max-w-6xl gap-5 px-4 py-6 md:px-8 md:py-8">
+    <div class="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 md:px-8 md:py-8">
       <header class="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div class="mr-auto grid gap-1">
-          <h1 class="text-xl font-medium">
+        <div class="mr-auto grid min-w-0 gap-1">
+          <h1 class="text-xl font-medium wrap-anywhere">
             {loaded()?.host ?? "This machine"}
           </h1>
           <Summary />
@@ -339,7 +339,7 @@ export const App = () => {
       </div>
       <Switch>
         <Match when={loaded() && visible().length > 0}>
-          <main class="grid gap-x-10 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <main class="grid grid-cols-[minmax(0,1fr)] gap-x-10 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             <div class={open() ? "max-md:hidden" : ""}>
               <EntryList
                 onOpen={() => {

@@ -11,7 +11,9 @@ if [ ! -f "$home/dot.mjs" ] || [ ! -x "$node" ]; then
   [ "$1" = warn ] && exit 0
   echo "Setting up dot, this happens once" >&2
   if [ ! -x "$node" ]; then
-    curl -fsSL https://vite.plus | VP_NODE_MANAGER=yes bash
+    # Its own default folder is another one; .zshrc and .zshenv expect this one.
+    curl -fsSL https://vite.plus |
+      VP_HOME="$HOME/.vite-plus" VP_NODE_MANAGER=yes bash
   fi
   if [ ! -d "$home/source" ]; then
     git clone --branch dot --single-branch \

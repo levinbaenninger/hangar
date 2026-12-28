@@ -105,7 +105,7 @@ const GroupHeader = (props: {
   const canKeepAll = () =>
     items().every((entry) => typeof entry.item.keep !== "string");
   return (
-    <div class="flex min-h-9 items-center gap-1 px-2.5">
+    <div class="flex min-h-9 flex-wrap items-center gap-1 px-2.5">
       <h2 class="mr-auto text-sm font-medium">
         {props.name}{" "}
         <span class="text-muted-foreground font-normal tabular-nums">
@@ -145,7 +145,10 @@ export const EntryList = (props: { readonly onOpen: () => void }) => {
     return [...all].map(([name, entries]) => ({ entries, name }));
   });
   return (
-    <nav aria-label="Items" class="grid content-start gap-5 pb-6">
+    <nav
+      aria-label="Items"
+      class="grid grid-cols-[minmax(0,1fr)] content-start gap-5 pb-6"
+    >
       <For each={groups()} keyed={(group) => group.name}>
         {(group) => (
           <section aria-label={group().name}>
