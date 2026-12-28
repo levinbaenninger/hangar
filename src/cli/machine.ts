@@ -11,6 +11,11 @@ const candidateBins = [
   "~/.vite-plus/fallback-bin",
 ];
 
+/** In WSL, Tailscale runs in Windows, which shares the ports of WSL too. */
+const windowsPrograms = {
+  tailscale: "/mnt/c/Program Files/Tailscale/tailscale.exe",
+};
+
 /** Where things are on this machine. */
 export class Machine extends Context.Service<
   Machine,
@@ -27,6 +32,8 @@ export class Machine extends Context.Service<
     readonly startedBy: string;
     /** Folders to search for programs, also when dot starts without a login shell. */
     readonly bins: readonly string[];
+    /** Programs that are only in Windows, seen from WSL: name -> path. */
+    readonly standIns: Readonly<Record<string, string>>;
     /** An absolute path from one that may start with `~/`. */
     readonly at: (path: string) => string;
   }
@@ -45,13 +52,26 @@ export class Machine extends Context.Service<
       const present = yield* Effect.filter(candidateBins.map(at), (bin) =>
         fs.exists(bin).pipe(Effect.orElseSucceed(() => false))
       );
+      const bins = [...new Set([...present, ...inherited.split(":")])];
+      const exists = (file: string) =>
+        fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+      const standIns = yield* Effect.filter(
+        Object.entries(windowsPrograms),
+        Effect.fnUntraced(function* ([name, file]) {
+          const own = yield* Effect.filter(bins, (bin) =>
+            exists(path.join(bin, name))
+          );
+          return own.length === 0 && (yield* exists(file));
+        })
+      );
       return Machine.of({
         appFolders: { own: at("~/Applications"), shared: "/Applications" },
         at,
-        bins: [...new Set([...present, ...inherited.split(":")])],
+        bins,
         home,
         host: hostname().split(".")[0] ?? "This machine",
         isMac: platform() === "darwin",
+        standIns: Object.fromEntries(standIns),
         startedBy: yield* Config.String("__CFBundleIdentifier").pipe(
           Config.withDefault("")
         ),

@@ -64,11 +64,16 @@ export class Shell extends Context.Service<
         extendEnv: true,
       } as const;
 
+      const real = (program: string) => machine.standIns[program] ?? program;
+
       const read = Effect.fn("Shell.read")(
         function* (...command: Command) {
           const [program, ...args] = command;
           const handle = yield* spawner.spawn(
-            ChildProcess.make(program, args, { ...options, stdin: "ignore" })
+            ChildProcess.make(real(program), args, {
+              ...options,
+              stdin: "ignore",
+            })
           );
           const [stdout, stderr, code] = yield* Effect.all(
             [text(handle.stdout), text(handle.stderr), handle.exitCode],
@@ -98,7 +103,7 @@ export class Shell extends Context.Service<
         (...[program, ...args]: Command) =>
           spawner
             .exitCode(
-              ChildProcess.make(program, args, {
+              ChildProcess.make(real(program), args, {
                 ...options,
                 stderr: "inherit",
                 stdin: "inherit",
@@ -115,7 +120,10 @@ export class Shell extends Context.Service<
         Stream.unwrap(
           spawner
             .spawn(
-              ChildProcess.make(program, args, { ...options, stdin: "ignore" })
+              ChildProcess.make(real(program), args, {
+                ...options,
+                stdin: "ignore",
+              })
             )
             .pipe(
               Effect.map((handle) =>

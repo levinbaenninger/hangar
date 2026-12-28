@@ -532,6 +532,7 @@ export class Network extends Context.Service<
         const prefs = yield* json(Prefs, "debug", "prefs");
         const mayChange =
           machine.isMac ||
+          "tailscale" in machine.standIns ||
           process.getuid?.() === 0 ||
           (prefs.OperatorUser ?? "") !== "";
         const run = (...args: readonly string[]) => {
