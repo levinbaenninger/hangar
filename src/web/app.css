@@ -22,3 +22,16 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
 }
+
+/* Shiki leaves the colors of both themes on every piece of code. */
+.code span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+}
+
+.dark .code span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+}

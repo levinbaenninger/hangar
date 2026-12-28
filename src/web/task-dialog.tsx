@@ -1,8 +1,9 @@
-import { useAtom } from "@effect/atom-solid";
+import { useAtom, useAtomSet } from "@effect/atom-solid";
 import { Cause, Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { For, Show, createEffect, createMemo } from "solid-js";
 
+import { NotAllowed } from "../shared/rpc.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
   Dialog,
@@ -16,7 +17,7 @@ import { Spinner } from "./components/ui/spinner.tsx";
 import { toast } from "./components/ui/toast.tsx";
 import { why as messageOf } from "./decide.ts";
 import { usePanel } from "./panel.ts";
-import { emptyLog, planAtom, taskAtom } from "./state.ts";
+import { emptyLog, openPermissionsAtom, planAtom, taskAtom } from "./state.ts";
 import type { LogLine, Plan } from "./state.ts";
 import { Command } from "./tips.tsx";
 
@@ -66,6 +67,55 @@ const Question = (props: {
   </>
 );
 
+/** What to do when macOS keeps Homebrew from changing an app. */
+const Blocked = (props: {
+  readonly app: string;
+  readonly terminal: string | null;
+  readonly onCancel: () => void;
+  readonly onRetry: () => void;
+}) => {
+  const openPermissions = useAtomSet(() => openPermissionsAtom);
+  const app = () => props.app || "the app you started Hangar from";
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>macOS needs your permission</DialogTitle>
+        <DialogDescription>
+          Hangar was started from {app()}, and macOS doesn't let that change
+          other apps. Nothing was touched.
+        </DialogDescription>
+      </DialogHeader>
+      <p>
+        Turn on {app()} under App Management, then try again. This also lets
+        everything else you run from there change apps.
+      </p>
+      <Show when={props.terminal}>
+        {(command) => (
+          <div class="grid gap-2">
+            <p>Or run it in another terminal that may do this already:</p>
+            <Command text={command()} />
+          </div>
+        )}
+      </Show>
+      <DialogFooter>
+        <Button variant="ghost" onClick={props.onCancel}>
+          Cancel
+        </Button>
+        <Button variant="outline" onClick={props.onRetry}>
+          Try again
+        </Button>
+        <Button
+          onClick={() => {
+            openPermissions({ payload: undefined });
+          }}
+        >
+          Open settings
+        </Button>
+      </DialogFooter>
+    </>
+  );
+};
+
 /** Asks before a task, shows it while it runs, and stays when it failed. */
 export const TaskDialog = () => {
   const [result, run] = useAtom(() => taskAtom);
@@ -89,6 +139,11 @@ export const TaskDialog = () => {
     }
     const steps = log().failed.length;
     return steps === 1 ? "One step failed." : `${steps} steps failed.`;
+  };
+  /** The app that macOS keeps from changing others, if that was the reason. */
+  const blocked = () => {
+    const found = error();
+    return found instanceof NotAllowed ? found : undefined;
   };
   const needsPassword = () =>
     log().lines.some(({ text }) =>
@@ -143,7 +198,7 @@ export const TaskDialog = () => {
       }}
     >
       <DialogContent
-        class={isAsking() ? "sm:max-w-md" : "sm:max-w-2xl"}
+        class={isAsking() || blocked() ? "sm:max-w-md" : "sm:max-w-2xl"}
         showCloseButton={false}
       >
         <Show when={plan()}>
@@ -160,47 +215,63 @@ export const TaskDialog = () => {
                 />
               }
             >
-              <DialogHeader>
-                <DialogTitle class="flex items-center gap-2">
-                  <Show when={running()} fallback={current().failed}>
-                    <Spinner /> {current().doing}
-                  </Show>
-                </DialogTitle>
-                <DialogDescription>
-                  <Show when={running()} fallback={why()}>
-                    Keep this page open until it's done.
-                  </Show>
-                </DialogDescription>
-              </DialogHeader>
-              <pre
-                ref={(element) => {
-                  output = element;
-                }}
-                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users scroll it
-                tabindex="0"
-                role="log"
-                aria-label="Output"
-                class="bg-muted h-64 overflow-auto rounded-lg p-3 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap"
+              <Show
+                when={!blocked()}
+                fallback={
+                  <Blocked
+                    app={blocked()?.app ?? ""}
+                    terminal={current().terminal}
+                    onCancel={close}
+                    onRetry={() => {
+                      run(current().task);
+                    }}
+                  />
+                }
               >
-                <For each={log().lines}>
-                  {(line) => (
-                    <div class={lineClass[line.type]}>{line.text}</div>
+                <DialogHeader>
+                  <DialogTitle class="flex items-center gap-2">
+                    <Show when={running()} fallback={current().failed}>
+                      <Spinner /> {current().doing}
+                    </Show>
+                  </DialogTitle>
+                  <DialogDescription>
+                    <Show when={running()} fallback={why()}>
+                      Keep this page open until it's done.
+                    </Show>
+                  </DialogDescription>
+                </DialogHeader>
+                <pre
+                  ref={(element) => {
+                    output = element;
+                  }}
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users scroll it
+                  tabindex="0"
+                  role="log"
+                  aria-label="Output"
+                  class="bg-muted h-64 overflow-auto rounded-lg p-3 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap"
+                >
+                  <For each={log().lines}>
+                    {(line) => (
+                      <div class={lineClass[line.type]}>{line.text}</div>
+                    )}
+                  </For>
+                </pre>
+                <Show
+                  when={!running() && needsPassword() && current().terminal}
+                >
+                  {(command) => (
+                    <div class="grid gap-2">
+                      <p>It needs your password. Run this in a terminal:</p>
+                      <Command text={command()} />
+                    </div>
                   )}
-                </For>
-              </pre>
-              <Show when={!running() && needsPassword() && current().terminal}>
-                {(command) => (
-                  <div class="grid gap-2">
-                    <p>It needs your password. Run this in a terminal:</p>
-                    <Command text={command()} />
-                  </div>
-                )}
+                </Show>
+                <DialogFooter>
+                  <Button disabled={running()} onClick={close}>
+                    Close
+                  </Button>
+                </DialogFooter>
               </Show>
-              <DialogFooter>
-                <Button disabled={running()} onClick={close}>
-                  Close
-                </Button>
-              </DialogFooter>
             </Show>
           )}
         </Show>

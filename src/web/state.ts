@@ -64,9 +64,27 @@ export const overviewKeys = ["overview"];
 export const networkKeys = ["network"];
 const iconKeys = ["icons"];
 
+/** Counts how often the user came back to this page. */
+const returnsAtom = Atom.readable((get) => {
+  let count = 0;
+  const update = () => {
+    count += 1;
+    get.setSelf(count);
+  };
+  addEventListener("focus", update);
+  get.addFinalizer(() => {
+    removeEventListener("focus", update);
+  });
+  return count;
+});
+
 export const overviewAtom = DotClient.query("Overview", undefined, {
   reactivityKeys: overviewKeys,
-}).pipe(Atom.keepAlive);
+}).pipe(
+  // An agent or a terminal may have changed something in the meantime.
+  Atom.makeRefreshOnSignal(returnsAtom),
+  Atom.keepAlive
+);
 
 export const networkAtom = DotClient.query("Network", undefined, {
   reactivityKeys: networkKeys,
@@ -235,6 +253,7 @@ export const keepAtom = DotClient.mutation("Keep");
 export const ignoreAtom = DotClient.mutation("Ignore");
 export const undoAtom = DotClient.mutation("Undo");
 export const shareAtom = DotClient.mutation("SharePort");
+export const openPermissionsAtom = DotClient.mutation("OpenPermissions");
 export const stopSharingAtom = DotClient.mutation("StopSharing");
 
 export interface LogLine {
@@ -312,11 +331,12 @@ export const contentsAtom = Atom.family((id: string) => {
   return DotClient.query("Read", {
     name,
     path,
-    type: type === "file" || type === "plugin" ? type : "skill",
+    type:
+      type === "file" || type === "plugin" || type === "mcp" ? type : "skill",
   });
 });
 export const contentsId = (
-  type: "file" | "plugin" | "skill",
+  type: "file" | "mcp" | "plugin" | "skill",
   name: string,
   path: string
 ) => [type, name, path].join("\n");

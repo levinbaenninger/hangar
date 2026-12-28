@@ -29,15 +29,15 @@ const others = "Other";
  */
 export const toBlocks = <T extends Row>(
   rows: readonly T[],
-  first = ""
+  /** Groups that come first, in this order. The others follow by name. */
+  first: readonly string[] = []
 ): readonly Block<T>[] => {
+  const rank = (title: string) =>
+    first.includes(title) ? first.indexOf(title) : first.length;
   const byOrigin = Map.groupBy(rows, (row) => row.origin);
   const groups = [...byOrigin]
     .filter(([origin, some]) => origin !== "" && some.length > 1)
-    .toSorted(
-      ([a], [b]) =>
-        Number(b === first) - Number(a === first) || a.localeCompare(b, "en")
-    )
+    .toSorted(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "en"))
     .map(([title, some]): Block<T> => ({ rows: some, title }));
   const grouped = new Set(groups.map(({ title }) => title));
   const rest = rows.filter(({ origin }) => !grouped.has(origin));

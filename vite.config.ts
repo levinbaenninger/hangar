@@ -21,7 +21,7 @@ export default defineConfig({
     env: core.env,
     extends: [core, ultraciteSolid, vitest, effect],
     ignorePatterns: [...(core.ignorePatterns ?? []), ...copied],
-    options: { typeAware: true },
+    options: { typeAware: true, typeCheck: true },
     overrides: [
       {
         files: ["**/*.test.ts"],

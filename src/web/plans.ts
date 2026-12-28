@@ -92,6 +92,14 @@ export const removePlan = (chosen: readonly Item[], from?: string): Plan => {
   };
 };
 
+/** The name as one word for a shell, whatever is in it. */
+const quoted = (name: string) =>
+  /^[\w.-]+$/u.test(name)
+    ? name
+    : `'${name.replaceAll("'", String.raw`'\''`)}'`;
+
+export const moveCommand = (app: string) => `dot move ${quoted(app)}`;
+
 export const movePlan = (apps: readonly string[]): Plan => {
   const subject = apps.length === 1 ? (apps[0] ?? "") : `${apps.length} apps`;
   return {
@@ -105,7 +113,7 @@ export const movePlan = (apps: readonly string[]): Plan => {
     failed: `Could not move ${subject}`,
     names: apps.length === 1 ? [] : apps,
     task: { _tag: "Move", apps },
-    terminal: null,
+    terminal: apps.map(moveCommand).join("; "),
   };
 };
 

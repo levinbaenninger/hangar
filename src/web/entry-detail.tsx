@@ -21,7 +21,13 @@ import { ContentsPart } from "./contents.tsx";
 import { canKeep, useDecide } from "./decide.ts";
 import { EntryIcon } from "./entry-icon.tsx";
 import { usePanel } from "./panel.ts";
-import { installPlan, movePlan, removePlan, useStart } from "./plans.ts";
+import {
+  installPlan,
+  moveCommand,
+  movePlan,
+  removePlan,
+  useStart,
+} from "./plans.ts";
 import { entriesAtom, entryName, ifType, pageOf } from "./state.ts";
 import type { Entry } from "./state.ts";
 import { Command } from "./tips.tsx";
@@ -180,9 +186,10 @@ const RemoveButton = (props: { readonly item: Item }) => {
   );
 };
 
-/** Skills and plugins that are here can be looked into. */
+/** Skills and plugins that are here can be looked into, MCP servers always. */
 const readable = ({ kind, name, state }: Item) =>
-  (kind === "skill" || kind === "plugin") && state !== "missing"
+  kind === "mcp" ||
+  ((kind === "skill" || kind === "plugin") && state !== "missing")
     ? { name, type: kind }
     : undefined;
 
@@ -193,7 +200,15 @@ const ItemDetail = (props: { readonly item: Item }) => (
     </Show>
     <Actions item={props.item} />
     <Show when={itemFacts(props.item).length > 0}>
-      <Rule />
+      <Show
+        when={
+          props.item.about !== "" ||
+          props.item.state === "unlisted" ||
+          props.item.state === "missing"
+        }
+      >
+        <Rule />
+      </Show>
       <Facts facts={itemFacts(props.item)} />
     </Show>
     <RemoveButton item={props.item} />
@@ -259,13 +274,24 @@ const OtherDetail = (props: { readonly app: OtherApp }) => {
           <Show
             when={found().hurdle}
             fallback={
-              <Button
-                onClick={() => {
-                  start(movePlan([props.app.name]));
-                }}
+              <Show
+                when={found().needsTerminal}
+                fallback={
+                  <Button
+                    onClick={() => {
+                      start(movePlan([props.app.name]));
+                    }}
+                  >
+                    Move to Homebrew
+                  </Button>
+                }
               >
-                Move to Homebrew
-              </Button>
+                <Task
+                  title="Move to Homebrew"
+                  command={moveCommand(props.app.name)}
+                  note="Runs its installer again, which closes the app and asks for your password. Your settings stay."
+                />
+              </Show>
             }
           >
             {(hurdle) => (

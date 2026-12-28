@@ -7,7 +7,7 @@ const row = (title: string, origin = "", words = "") => ({
   title,
   words,
 });
-const names = (rows: ReturnType<typeof row>[], first?: string) =>
+const names = (rows: ReturnType<typeof row>[], first?: string[]) =>
   toBlocks(rows, first).map(
     (block) =>
       `${block.title}: ${block.rows.map(({ title }) => title).join(" ")}`
@@ -27,7 +27,7 @@ describe("a long list", () => {
   it("can put one group first", () => {
     const rows = [row("a", "x"), row("b", "x"), row("c", "y"), row("d", "y")];
 
-    expect(names(rows, "y")).toStrictEqual(["y: c d", "x: a b"]);
+    expect(names(rows, ["y"])).toStrictEqual(["y: c d", "x: a b"]);
   });
 
   it("finds words anywhere, in any order", () => {

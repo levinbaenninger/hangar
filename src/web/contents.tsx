@@ -2,39 +2,11 @@ import { For, Loading, Show, createMemo } from "solid-js";
 
 import type { Readable } from "../shared/domain.ts";
 import { Skeleton } from "./components/ui/skeleton.tsx";
+import { toLines } from "./highlight.ts";
 import { usePanel } from "./panel.ts";
 import { useSettled } from "./settled.ts";
 import { contentsAtom, contentsId } from "./state.ts";
 import { CopyButton } from "./tips.tsx";
-
-interface Line {
-  readonly look: "plain" | "strong" | "quiet";
-  readonly text: string;
-}
-
-/** Headings stand out in Markdown, comments step back everywhere else. */
-const toLines = (text: string, name: string): readonly Line[] => {
-  const lines = text.replace(/\n$/u, "").split("\n");
-  if (!name.endsWith(".md")) {
-    return lines.map((line) => ({
-      look: /^\s*(?:#|\/\/|--)/u.test(line) ? "quiet" : "plain",
-      text: line,
-    }));
-  }
-  const end = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
-  let isCode = false;
-  return lines.map((line, index): Line => {
-    if (line.startsWith("```")) {
-      isCode = !isCode;
-      return { look: "quiet", text: line };
-    }
-    if (index <= end) {
-      return { look: "quiet", text: line };
-    }
-    const isHeading = !isCode && /^#{1,6}\s/u.test(line);
-    return { look: isHeading ? "strong" : "plain", text: line };
-  });
-};
 
 const FilePicker = (props: {
   readonly files: readonly string[];
@@ -93,17 +65,13 @@ const Text = (props: { readonly target: Omit<Readable, "path"> }) => {
         }
       >
         {(found) => (
-          <pre class="bg-muted/60 rounded-lg p-4 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
+          <pre class="code bg-muted/60 rounded-lg p-4 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
             <For each={found()}>
               {(line) => (
-                <div
-                  class={{
-                    "font-semibold": line.look === "strong",
-                    "min-h-[1lh]": true,
-                    "text-muted-foreground": line.look === "quiet",
-                  }}
-                >
-                  {line.text}
+                <div class="min-h-[1lh]">
+                  <For each={line}>
+                    {(token) => <span style={token.style}>{token.text}</span>}
+                  </For>
                 </div>
               )}
             </For>
@@ -114,7 +82,7 @@ const Text = (props: { readonly target: Omit<Readable, "path"> }) => {
   );
 };
 
-/** The text of a skill, a plugin or a tracked file. */
+/** The text of a skill, a plugin, a tracked file or an MCP server. */
 export const ContentsPart = (props: {
   readonly target: Omit<Readable, "path">;
 }) => (
