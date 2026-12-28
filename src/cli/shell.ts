@@ -60,6 +60,7 @@ export class Shell extends Context.Service<
           HOMEBREW_NO_AUTO_UPDATE: "1",
           HOMEBREW_NO_ENV_HINTS: "1",
           PATH: machine.bins.join(":"),
+          ...(machine.interop === "" ? {} : { WSL_INTEROP: machine.interop }),
         },
         extendEnv: true,
       } as const;

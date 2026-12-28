@@ -13,10 +13,16 @@ const machine = Layer.succeed(
     bins: ["/usr/bin", "/bin"],
     home: "/",
     host: "test",
+    interop: "/run/WSL/1_interop",
     isMac: false,
     standIns: { tailscale: "/bin/echo" },
     startedBy: "",
   })
+);
+
+const layer = Shell.layer.pipe(
+  Layer.provide(machine),
+  Layer.provide(NodeServices.layer)
 );
 
 describe("running programs", () => {
@@ -27,13 +33,16 @@ describe("running programs", () => {
       );
 
       expect(output).toBe("status\n");
-    }).pipe(
-      Effect.provide(
-        Shell.layer.pipe(
-          Layer.provide(machine),
-          Layer.provide(NodeServices.layer)
-        )
-      )
-    )
+    }).pipe(Effect.provide(layer))
+  );
+
+  it.effect("reaches Windows without the terminal it was started from", () =>
+    Effect.gen(function* () {
+      const output = yield* Shell.use((shell) =>
+        shell.read("printenv", "WSL_INTEROP")
+      );
+
+      expect(output).toBe("/run/WSL/1_interop\n");
+    }).pipe(Effect.provide(layer))
   );
 });

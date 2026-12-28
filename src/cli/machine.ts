@@ -16,6 +16,13 @@ const windowsPrograms = {
   tailscale: "/mnt/c/Program Files/Tailscale/tailscale.exe",
 };
 
+/**
+ * WSL starts Windows programs through a socket. The one a terminal hands down
+ * stops working some time after that terminal closes, but dot's server lives on.
+ * This one belongs to WSL itself.
+ */
+const wslSocket = "/run/WSL/1_interop";
+
 /** Where things are on this machine. */
 export class Machine extends Context.Service<
   Machine,
@@ -32,6 +39,8 @@ export class Machine extends Context.Service<
     readonly startedBy: string;
     /** Folders to search for programs, also when dot starts without a login shell. */
     readonly bins: readonly string[];
+    /** The socket that starts Windows programs from WSL. Empty elsewhere. */
+    readonly interop: string;
     /** Programs that are only in Windows, seen from WSL: name -> path. */
     readonly standIns: Readonly<Record<string, string>>;
     /** An absolute path from one that may start with `~/`. */
@@ -70,6 +79,7 @@ export class Machine extends Context.Service<
         bins,
         home,
         host: hostname().split(".")[0] ?? "This machine",
+        interop: (yield* exists(wslSocket)) ? wslSocket : "",
         isMac: platform() === "darwin",
         standIns: Object.fromEntries(standIns),
         startedBy: yield* Config.String("__CFBundleIdentifier").pipe(

@@ -297,6 +297,7 @@ export const makeMachine = Effect.gen(function* () {
         home,
         host: "test",
         isMac: true,
+        interop: "",
         standIns: {},
         startedBy: "com.example.terminal",
       })
