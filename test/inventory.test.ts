@@ -1,0 +1,173 @@
+import { NodeServices } from "@effect/platform-node";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Ref, Stream } from "effect";
+import { TestClock } from "effect/testing";
+
+import { Inventory } from "../src/cli/inventory.ts";
+import { Lists } from "../src/cli/lists.ts";
+import { Setup } from "../src/cli/setup.ts";
+import { Sync } from "../src/cli/sync.ts";
+import type { ItemState, Kind } from "../src/shared/domain.ts";
+import { makeMachine } from "./fixture.ts";
+
+const names = Effect.fnUntraced(function* (kind: Kind, state: ItemState) {
+  const inventory = yield* Inventory;
+  const sections = yield* inventory.sections;
+  return sections
+    .filter((section) => section.kind === kind)
+    .flatMap((section) => section.items.filter((item) => item.state === state))
+    .map((item) => item.name);
+});
+
+describe("what is installed", () => {
+  it.effect("ignores the link a renamed cask leaves behind", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* Effect.gen(function* () {
+        expect(yield* names("app", "unlisted")).toStrictEqual(["figma"]);
+        expect(yield* names("app", "listed")).toStrictEqual(["linear"]);
+        expect(yield* names("app", "missing")).toStrictEqual(["zed"]);
+      }).pipe(Effect.provide(machine.layer));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("finds a listed tool under its alias, once", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* Effect.gen(function* () {
+        expect(yield* names("tool", "listed")).toStrictEqual(["python"]);
+        expect(yield* names("tool", "unlisted")).toStrictEqual([
+          "anomalyco/tap/opentunnel",
+          "jq",
+        ]);
+      }).pipe(Effect.provide(machine.layer));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("tells servers apart by what both agents have", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* Effect.gen(function* () {
+        expect(yield* names("mcp", "missing")).toStrictEqual(["mdn"]);
+        expect(yield* names("mcp", "unlisted")).toStrictEqual(["paper"]);
+      }).pipe(Effect.provide(machine.layer));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("describes skills and says why one can't be kept", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const { sections } = yield* Inventory.use(
+        (inventory) => inventory.overview
+      ).pipe(Effect.provide(machine.layer));
+      const hex = sections
+        .flatMap((section) => section.items)
+        .find((item) => item.name === "hex");
+
+      expect(hex?.about).toBe("Read dictations.");
+      expect(hex?.keep).toContain("Another app installed this skill");
+      expect(hex?.uninstall).toBeNull();
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
+describe("deciding", () => {
+  it.effect("keeps, ignores and undoes without changing anything else", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const brewfile = yield* machine.read("~/.config/mise/Brewfile");
+      const agents = yield* machine.read("~/.config/mise/agents.toml");
+      yield* Effect.gen(function* () {
+        const inventory = yield* Inventory;
+        const lists = yield* Lists;
+        const kept = yield* inventory.keep({ kind: "tool", name: "jq" });
+        const ignored = yield* inventory.ignore({ kind: "skill", name: "hex" });
+
+        expect(yield* machine.read("~/.config/mise/Brewfile")).toBe(
+          `${brewfile}brew "jq"\n`
+        );
+        expect(yield* names("skill", "ignored")).toStrictEqual(["hex"]);
+
+        yield* lists.undo(kept);
+        yield* lists.undo(ignored);
+
+        expect(yield* machine.read("~/.config/mise/Brewfile")).toBe(brewfile);
+        expect(yield* machine.read("~/.config/mise/agents.toml")).toBe(agents);
+      }).pipe(Effect.provide(machine.layer));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("refuses what is not waiting for a decision", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const error = yield* Inventory.use((inventory) =>
+        inventory.keep({ kind: "app", name: 'x"; system "rm' })
+      ).pipe(Effect.provide(machine.layer), Effect.flip);
+
+      expect(error.message).toContain("no longer waiting");
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
+describe("installing", () => {
+  it.effect("runs only what is needed and reports a step that failed", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const events = yield* Setup.use((setup) =>
+        Stream.runCollect(setup.events)
+      ).pipe(Effect.provide(machine.layer));
+      const ran = yield* Ref.get(machine.ran);
+
+      expect(
+        ran.map((command) => command.split(" ").slice(0, 3).join(" "))
+      ).toStrictEqual([
+        "mise dot apply",
+        "brew bundle install",
+        "npx -y skills@latest",
+        "claude mcp add-json",
+        "git clone --depth",
+        expect.stringMatching(/^node /u),
+      ]);
+      expect([...events].at(-1)).toStrictEqual({
+        _tag: "Finished",
+        failed: [expect.stringContaining("shadcn/improve")],
+      });
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
+describe("syncing", () => {
+  it.effect("is fine when mise watches and nothing waits", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+
+      expect(
+        yield* Sync.use((sync) => sync.problems).pipe(
+          Effect.provide(machine.layer)
+        )
+      ).toStrictEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("reports a push that keeps failing, not a short hiccup", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const problems = Sync.use((sync) => sync.problems).pipe(
+        Effect.provide(machine.layer)
+      );
+      yield* machine.write(
+        "~/.local/state/mise/history/sync.json",
+        JSON.stringify({ failing_since: "1970-01-01T00:00:00.000Z" })
+      );
+      yield* TestClock.adjust("5 minutes");
+
+      expect(yield* problems).toStrictEqual([]);
+
+      yield* TestClock.adjust("10 minutes");
+
+      expect(yield* problems).toStrictEqual([
+        expect.stringContaining("pushing them fails"),
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});

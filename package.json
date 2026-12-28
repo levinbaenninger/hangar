@@ -1,0 +1,42 @@
+{
+  "name": "dot",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Shows what is on this machine, and what should be.",
+  "type": "module",
+  "scripts": {
+    "build": "vp build && vp pack",
+    "check": "effect-tsgo vp check && vp test run",
+    "deploy": "vp run build && mkdir -p $HOME/.local/share/dot && cp dist/dot.mjs dist/dot.html $HOME/.local/share/dot/ && cp bin/dot $HOME/.config/mise/bin/dot",
+    "prepare": "effect-tsgo patch --oxlint --tsrs",
+    "start": "vp run build && node dist/dot.mjs open"
+  },
+  "dependencies": {
+    "@effect/atom-solid": "^4.2.2",
+    "@effect/platform-node": "^4.2.2",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@solidjs/web": "^2.0.6",
+    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/solid": "0.1.0-beta.25",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "effect": "^4.2.2",
+    "smol-toml": "^1.9.1",
+    "solid-js": "^2.0.6",
+    "tailwind-merge": "^3.7.3",
+    "tw-animate-css": "^1.5.0"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "^0.80.0",
+    "@effect/vitest": "^4.2.2",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "ultracite": "8.4.2",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vite-plus": "^1.12.0",
+    "vitest": "5.1.2"
+  }
+}

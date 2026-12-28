@@ -1,5 +1,32 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# dotfiles
+# dot
 
-Created in [T3 Code](https://t3.codes).
+Shows what is on this machine, and what should be. `dot` prints an overview, `dot open` shows a page where you keep or ignore what you installed.
+
+The lists it reads are in `~/.config/mise`; the README there explains the workflow. This repo holds only the tool.
+
+## Work on it
+
+```sh
+vp install
+vp run check    # format, lint, types and tests
+vp run start    # build, then open the page with your real lists
+vp run deploy   # build, then install it in ~/.local/share/dot
+```
+
+This is the `dot` branch of `dotfiles-sync`. mise writes the `main` branch, so never merge the two. The code is not in the synced folder itself: mise checks every synced version for secrets, code sets that check off, and then nothing syncs any more.
+
+`vp run start` writes to your real lists when you click Keep or Ignore.
+
+## Where things are
+
+| Path | Holds |
+| --- | --- |
+| `src/shared` | Data types and the calls between page and command (Effect RPC) |
+| `src/cli` | The command and the local server, as Effect services |
+| `src/web` | The page: Solid 2, Effect atoms, Solid UI on UI SDK |
+| `src/web/components/ui` | Copied in by `solidui-cli`; not linted, so updates stay easy to compare |
+| `bin/dot` | Starts the built command with the Node that Vite+ manages |
+
+Linting uses Ultracite's core, Solid and Vitest presets, plus Effect's own rules. `vite.config.ts` says why some rules are off.

@@ -1,0 +1,146 @@
+import { stripVTControlCharacters } from "node:util";
+
+import type { Option } from "effect";
+import {
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Schema,
+  Stream,
+} from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { Machine } from "./machine.ts";
+
+/** A source could not be read, so nothing can be said about what it holds. */
+export class Unreadable extends Schema.TaggedError<
+  Unreadable,
+  { readonly brand: unique symbol }
+>()("Unreadable", {
+  message: Schema.String,
+}) {}
+
+type Command = readonly [program: string, ...args: string[]];
+
+export const describe = (command: Command) => command.join(" ");
+
+const text = (bytes: Stream.Stream<Uint8Array, unknown>) =>
+  bytes.pipe(
+    Stream.decodeText(),
+    Stream.mkString,
+    Effect.orElseSucceed(() => "")
+  );
+
+/** Runs other programs. */
+export class Shell extends Context.Service<
+  Shell,
+  {
+    /** The output of a command that has to succeed. */
+    readonly read: (...command: Command) => Effect.Effect<string, Unreadable>;
+    /** Runs in the terminal, where it can ask for a password. True when it succeeded. */
+    readonly attached: (...command: Command) => Effect.Effect<boolean>;
+    /** The output line by line, then whether it succeeded. */
+    readonly lines: (...command: Command) => Stream.Stream<string | boolean>;
+    readonly which: (program: string) => Effect.Effect<Option.Option<string>>;
+  }
+>()("dot/cli/Shell") {
+  static readonly layer = Layer.effect(
+    Shell,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const machine = yield* Machine;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+      const options = {
+        env: {
+          DO_NOT_TRACK: "1",
+          HOMEBREW_NO_AUTO_UPDATE: "1",
+          HOMEBREW_NO_ENV_HINTS: "1",
+          PATH: machine.bins.join(":"),
+        },
+        extendEnv: true,
+      } as const;
+
+      const read = Effect.fn("Shell.read")(
+        function* (...command: Command) {
+          const [program, ...args] = command;
+          const handle = yield* spawner.spawn(
+            ChildProcess.make(program, args, { ...options, stdin: "ignore" })
+          );
+          const [stdout, stderr, code] = yield* Effect.all(
+            [text(handle.stdout), text(handle.stderr), handle.exitCode],
+            { concurrency: "unbounded" }
+          );
+          if (code !== 0) {
+            const why = (stderr || stdout).trim().slice(-200);
+            return yield* new Unreadable({
+              message: `${describe(command)}: ${why}`,
+            });
+          }
+          return stdout;
+        },
+        (effect, ...command) =>
+          effect.pipe(
+            Effect.scoped,
+            Effect.timeout("60 seconds"),
+            Effect.catchTag(["PlatformError", "TimeoutError"], (error) =>
+              Effect.fail(
+                new Unreadable({ message: `${command[0]}: ${error.message}` })
+              )
+            )
+          )
+      );
+
+      const attached = Effect.fn("Shell.attached")(
+        (...[program, ...args]: Command) =>
+          spawner
+            .exitCode(
+              ChildProcess.make(program, args, {
+                ...options,
+                stderr: "inherit",
+                stdin: "inherit",
+                stdout: "inherit",
+              })
+            )
+            .pipe(
+              Effect.map((code) => code === 0),
+              Effect.orElseSucceed(() => false)
+            )
+      );
+
+      const lines = (...[program, ...args]: Command) =>
+        Stream.unwrap(
+          spawner
+            .spawn(
+              ChildProcess.make(program, args, { ...options, stdin: "ignore" })
+            )
+            .pipe(
+              Effect.map((handle) =>
+                handle.all.pipe(
+                  Stream.decodeText(),
+                  Stream.splitLines,
+                  Stream.map(stripVTControlCharacters),
+                  Stream.concat(
+                    Stream.fromEffect(
+                      handle.exitCode.pipe(Effect.map((code) => code === 0))
+                    )
+                  )
+                )
+              )
+            )
+        ).pipe(Stream.catch((error) => Stream.make(error.message, false)));
+
+      const which = Effect.fn("Shell.which")((program: string) =>
+        Effect.findFirst(
+          machine.bins.map((bin) => path.join(bin, program)),
+          (file) => fs.exists(file).pipe(Effect.orElseSucceed(() => false))
+        )
+      );
+
+      return Shell.of({ attached, lines, read, which });
+    })
+  );
+}

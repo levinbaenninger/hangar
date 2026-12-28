@@ -1,0 +1,42 @@
+type TooltipProps = ComponentProps<typeof TooltipPrimitive.Tooltip>;
+import { type ComponentProps } from "@solidjs/web";
+import * as TooltipPrimitive from "@ui-sdk/solid/tooltip";
+import { omit } from "solid-js";
+
+import { cn } from "~/lib/utils";
+const Tooltip = (props: TooltipProps) => (
+  <TooltipPrimitive.Tooltip {...props} />
+);
+type TooltipTriggerProps = Omit<
+  ComponentProps<typeof TooltipPrimitive.TooltipTrigger>,
+  "class"
+> & {
+  class?: string;
+};
+const TooltipTrigger = (props: TooltipTriggerProps) => (
+  <TooltipPrimitive.TooltipTrigger {...props} />
+);
+type TooltipContentProps = Omit<
+  ComponentProps<typeof TooltipPrimitive.TooltipContent>,
+  "class"
+> & {
+  class?: string;
+};
+const TooltipContent = (props: TooltipContentProps) => {
+  const others = omit(props, "class", "children");
+  return (
+    <>
+      <TooltipPrimitive.TooltipContent
+        class={cn(
+          "data-ending-style:animate-out data-ending-style:fade-out-0 data-ending-style:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 bg-foreground text-background z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 [&_*]:data-[slot=kbd]:relative [&_*]:data-[slot=kbd]:isolate [&_*]:data-[slot=kbd]:z-50 [&_*]:data-[slot=kbd]:rounded-sm",
+          props.class
+        )}
+        {...others}
+      >
+        {props.children}
+        <TooltipPrimitive.TooltipArrow class="bg-foreground fill-foreground z-50 size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px]" />
+      </TooltipPrimitive.TooltipContent>
+    </>
+  );
+};
+export { Tooltip, TooltipContent, TooltipTrigger };

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Starts dot. On a machine that does not have it yet, this fetches the source
+# (the `dot` branch of the repo mise syncs to) and builds it first.
+set -e
+export PATH="$HOME/.vite-plus/bin:$PATH"
+home="$HOME/.local/share/dot"
+node="$HOME/.vite-plus/bin/node"
+
+if [ ! -f "$home/dot.mjs" ] || [ ! -x "$node" ]; then
+  # .zshrc runs `dot warn`; opening a terminal should not install anything.
+  [ "$1" = warn ] && exit 0
+  echo "Setting up dot, this happens once" >&2
+  if [ ! -x "$node" ]; then
+    curl -fsSL https://vite.plus | VP_NODE_MANAGER=yes bash
+  fi
+  if [ ! -d "$home/source" ]; then
+    git clone --branch dot --single-branch \
+      https://github.com/levinbaenninger/dotfiles-sync.git "$home/source"
+  fi
+  (cd "$home/source" && vp install && vp run deploy)
+fi
+
+exec "$node" "$home/dot.mjs" "$@"

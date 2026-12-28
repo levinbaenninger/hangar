@@ -1,0 +1,4 @@
+# Vite+ brings its own build of Vite. One copy for everything, so that
+# @effect/vitest and `vp test` share the same Vitest.
+overrides:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000

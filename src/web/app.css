@@ -1,0 +1,15 @@
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "./solid-ui.css";
+
+/* Green means "keep": the one action that adds to a list. */
+:root {
+  --primary: oklch(0.45 0.1 155);
+  --primary-foreground: oklch(0.99 0.01 155);
+}
+
+.dark {
+  --primary: oklch(0.8 0.13 155);
+  --primary-foreground: oklch(0.2 0.04 155);
+}
