@@ -11,6 +11,7 @@ The lists it reads are in `~/.config/mise`; the README there explains the workfl
 ```sh
 vp install
 vp run check    # format, lint, types and tests
+vp run sandbox  # build, then open the page on a copy of your setup
 vp run start    # build, then open the page with your real lists
 vp run deploy   # build, then install it in ~/.local/share/dot
 ```

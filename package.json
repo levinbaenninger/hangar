@@ -9,7 +9,8 @@
     "check": "effect-tsgo vp check && vp test run",
     "deploy": "vp run build && mkdir -p $HOME/.local/share/dot && cp dist/dot.mjs dist/dot.html $HOME/.local/share/dot/ && cp bin/dot $HOME/.config/mise/bin/dot",
     "prepare": "effect-tsgo patch --oxlint --tsrs",
-    "start": "vp run build && node dist/dot.mjs open"
+    "start": "vp run build && node dist/dot.mjs open",
+    "sandbox": "vp run build && scripts/sandbox.sh"
   },
   "dependencies": {
     "@effect/atom-solid": "^4.2.2",

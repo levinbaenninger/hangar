@@ -29,11 +29,11 @@ export const IconButton = (props: {
           focusableWhenDisabled
           disabled={props.disabled ?? false}
           aria-label={props.label}
-          onClick={() => {
-            props.onClick();
-          }}
         />
       )}
+      onClick={() => {
+        props.onClick();
+      }}
     >
       <Icon name={props.icon} class={props.iconClass} />
     </TooltipTrigger>

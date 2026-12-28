@@ -1,0 +1,26 @@
+#!/bin/sh
+# Opens the page on a copy of this setup, so clicks don't reach the real lists,
+# which are pushed automatically. Tailscale is still the real one: sharing a port
+# here shares it for real. Prints the address.
+set -e
+cd "$(dirname "$0")/.."
+copy="${TMPDIR:-/tmp}/dot-sandbox"
+state=.local/state/mise/history
+
+if [ -f "$copy/.cache/dot/page.json" ]; then
+  kill "$(jq .pid "$copy/.cache/dot/page.json")" 2>/dev/null || true
+fi
+rm -rf "$copy"
+mkdir -p "$copy/.config" "$copy/.claude/plugins" "$copy/.codex" \
+  "$copy/.agents" "$copy/.local/state/mise" "$copy/.cache/dot"
+cp -R ~/.config/mise "$copy/.config/"
+cp -R ~/.agents/skills ~/.agents/.skill-lock.json "$copy/.agents/"
+cp -R ~/.claude/skills "$copy/.claude/"
+cp ~/.claude/plugins/*.json "$copy/.claude/plugins/"
+jq '{mcpServers}' ~/.claude.json >"$copy/.claude.json"
+cp ~/.codex/config.toml "$copy/.codex/"
+cp -R "$HOME/$state" "$copy/$state"
+[ ! -d ~/.cache/dot/icons ] || cp -R ~/.cache/dot/icons "$copy/.cache/dot/"
+ln -s ~/.vite-plus "$copy/.vite-plus"
+
+HOME="$copy" DOT_PORT=4748 ~/.vite-plus/bin/node dist/dot.mjs open --no-browser

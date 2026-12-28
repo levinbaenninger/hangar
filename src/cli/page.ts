@@ -126,10 +126,11 @@ class Visitors extends Context.Service<
 
       const closed = Effect.gen(function* () {
         yield* Ref.update(pages, (count) => count - 1);
-        // Reloading says goodbye too, so give the page time to come back.
+        // A tab that lost its connection, asleep or frozen, may come back much
+        // later. Reloading says goodbye too, so give the page time to come back.
         yield* Effect.sleep("4 seconds");
         const saidGoodbye = (yield* Ref.getAndSet(farewells, 0)) > 0;
-        yield* later(saidGoodbye ? "4 seconds" : "10 minutes");
+        yield* later(saidGoodbye ? "4 seconds" : "12 hours");
       }).pipe(Effect.forkIn(scope));
 
       yield* later("10 minutes");
@@ -257,7 +258,7 @@ const buildTime = Effect.gen(function* () {
 }).pipe(Effect.orElseSucceed(() => 0));
 
 /** The usual address, so an old tab finds the page again. */
-const usualPort = 4747;
+const usualPort = Number(process.env.DOT_PORT ?? 4747);
 
 /** Serves the page to this machine only, until nobody needs it any more. */
 export const serve = Effect.gen(function* () {
