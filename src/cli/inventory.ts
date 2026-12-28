@@ -549,36 +549,52 @@ export class Inventory extends Context.Service<
         );
       });
 
-      /** What Homebrew knows about things that are not on this machine. */
-      const awayInfo = yield* Effect.gen(function* () {
-        const limits = [...(yield* lists.limits)];
-        const ask = (type: "brew" | "cask") => {
-          // One name of a tap that is not here would make it all fail.
-          const names = limits
-            .filter(([entry]) => entry.startsWith(`${type} `))
-            .map(([, { name }]) => name)
-            .filter((name) => !name.includes("/"));
-          return names.length === 0
-            ? Effect.succeed({ casks: [], formulae: [] })
-            : shell
-                .read(
-                  "brew",
-                  "info",
-                  "--json=v2",
-                  type === "cask" ? "--cask" : "--formula",
-                  ...names
-                )
-                .pipe(
-                  Effect.flatMap(
-                    Schema.decodeEffect(Schema.fromJsonString(BrewInfo))
-                  )
+      /**
+       * What Homebrew knows about these. It answers nothing at all when it does
+       * not know one of them, so that one is left out and the rest asked again.
+       */
+      const askBrew = (
+        type: "--cask" | "--formula",
+        names: readonly string[]
+      ): Effect.Effect<typeof BrewInfo.Type> =>
+        names.length === 0
+          ? Effect.succeed({ casks: [], formulae: [] })
+          : shell.read("brew", "info", "--json=v2", type, ...names).pipe(
+              Effect.flatMap(
+                Schema.decodeEffect(Schema.fromJsonString(BrewInfo))
+              ),
+              Effect.catch(({ message }) => {
+                const known = names.filter(
+                  (name) =>
+                    !new RegExp(`["']${RegExp.escape(name)}["']`, "u").test(
+                      message
+                    )
                 );
-        };
-        const [apps, tools] = yield* Effect.all([ask("cask"), ask("brew")], {
-          concurrency: "unbounded",
-        });
-        return { casks: apps.casks, formulae: tools.formulae };
-      }).pipe(
+                return askBrew(type, known.length < names.length ? known : []);
+              })
+            );
+
+      /** Names and descriptions of what only other machines have. */
+      const awayInfo = yield* lists.limits.pipe(
+        Effect.flatMap((limits) => {
+          // A tap that is not here is unknown too.
+          const names = (type: string) =>
+            [...limits]
+              .filter(([entry]) => entry.startsWith(`${type} `))
+              .map(([, { name }]) => name)
+              .filter((name) => !name.includes("/"));
+          return Effect.all(
+            [
+              askBrew("--cask", names("cask")),
+              askBrew("--formula", names("brew")),
+            ],
+            { concurrency: "unbounded" }
+          );
+        }),
+        Effect.map(([apps, tools]) => ({
+          casks: apps.casks,
+          formulae: tools.formulae,
+        })),
         // They only miss their descriptions then.
         Effect.orElseSucceed(() => ({ casks: [], formulae: [] })),
         Effect.cachedWithTTL("1 hour")
