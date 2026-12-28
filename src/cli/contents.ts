@@ -2,6 +2,7 @@ import { Context, Effect, FileSystem, Layer, Path } from "effect";
 
 import type { Contents as FileContents, Readable } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
+import { makeDefinitions } from "./definitions.ts";
 import { Lists } from "./lists.ts";
 import { Machine } from "./machine.ts";
 import type { Unreadable } from "./shell.ts";
@@ -13,7 +14,7 @@ const skipped = new Set([".git", "node_modules", ".DS_Store"]);
 /** What to show first in a folder. */
 const entrances = ["SKILL.md", "README.md", "init.lua", "config.toml"];
 
-/** Reads tracked files, skills and plugins, and nothing else. */
+/** Reads tracked files, skills, plugins and MCP servers, and nothing else. */
 export class Contents extends Context.Service<
   Contents,
   {
@@ -30,12 +31,15 @@ export class Contents extends Context.Service<
       const lists = yield* Lists;
       const machine = yield* Machine;
       const skills = yield* Skills;
+      const definitionsOf = yield* makeDefinitions;
 
       /** The page only gives a name. Where that is gets decided here. */
       const candidates = Effect.fnUntraced(function* ({
         name,
         type,
-      }: Readable) {
+      }: Omit<Readable, "type"> & {
+        readonly type: Exclude<Readable["type"], "mcp">;
+      }) {
         switch (type) {
           case "file": {
             const tracked = yield* lists.trackedFiles;
@@ -96,13 +100,36 @@ export class Contents extends Context.Service<
         return text.includes("\0") ? null : text;
       });
 
+      /** Only the part about this server: the rest of these files is private. */
+      const readServer = Effect.fnUntraced(function* ({
+        name,
+        path: chosen,
+      }: Readable) {
+        const found = yield* definitionsOf(name);
+        const files = [...found.keys()];
+        const file = chosen === "" ? (files[0] ?? "") : chosen;
+        const text = found.get(file);
+        return text === undefined
+          ? undefined
+          : ({
+              files,
+              location: file,
+              path: file,
+              text,
+            } satisfies FileContents);
+      });
+
       const read = Effect.fn("Contents.read")(
         function* (target: Readable) {
           const gone = new DotError({
             message: `${target.name} is not here any more.`,
           });
+          const { name, path: wanted, type: kind } = target;
+          if (kind === "mcp") {
+            return (yield* readServer(target)) ?? (yield* gone);
+          }
           const place = yield* Effect.findFirst(
-            yield* candidates(target),
+            yield* candidates({ name, path: wanted, type: kind }),
             (one) => fs.exists(one).pipe(Effect.orElseSucceed(() => false))
           );
           if (place._tag === "None") {
@@ -120,8 +147,10 @@ export class Contents extends Context.Service<
           }
           const files = (yield* listFiles(root)).slice(0, maxFiles);
           const first =
-            entrances.find((name) => files.includes(name)) ?? files[0] ?? "";
-          const chosen = target.path === "" ? first : target.path;
+            entrances.find((entrance) => files.includes(entrance)) ??
+            files[0] ??
+            "";
+          const chosen = wanted === "" ? first : wanted;
           // Only what was listed, so a path can't lead out of the folder.
           if (!files.includes(chosen)) {
             return yield* gone;

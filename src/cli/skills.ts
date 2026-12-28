@@ -66,6 +66,8 @@ export class Skills extends Context.Service<
   {
     readonly shared: Effect.Effect<readonly string[]>;
     readonly claude: Effect.Effect<readonly string[]>;
+    /** Skills that are part of the dotfiles, and linked from there. */
+    readonly own: Effect.Effect<ReadonlySet<string>>;
     /** The repo of each skill that the skills command installed. */
     readonly sources: Effect.Effect<
       Readonly<Record<string, string>>,
@@ -114,6 +116,18 @@ export class Skills extends Context.Service<
         machine.at("~/.agents/skills"),
         machine.at("~/.claude/skills"),
       ] as const;
+
+      const own = Effect.gen(function* () {
+        const dotfiles = yield* fs.realPath(machine.at("~/.config/mise"));
+        const names = yield* namesIn(roots[0]);
+        const found = yield* Effect.filter(names, (name) =>
+          fs.realPath(path.join(roots[0], name)).pipe(
+            Effect.map((place) => place.startsWith(`${dotfiles}/`)),
+            Effect.orElseSucceed(() => false)
+          )
+        );
+        return new Set(found);
+      }).pipe(Effect.orElseSucceed(() => new Set<string>()));
 
       const sources = readData("~/.agents/.skill-lock.json", SkillLock, {
         skills: {},
@@ -218,6 +232,7 @@ export class Skills extends Context.Service<
         describe,
         folders: (name) => roots.map((root) => path.join(root, name)),
         marketSource,
+        own,
         plugins,
         shared: namesIn(roots[0]),
         sources,

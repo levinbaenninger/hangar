@@ -21,6 +21,16 @@ export class DotError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
+/** macOS lets only some apps change other apps, and this one is not among them. */
+export class NotAllowed extends Schema.TaggedError<
+  NotAllowed,
+  { readonly brand: unique symbol }
+>()("NotAllowed", {
+  /** The app that needs the permission, when it is known. */
+  app: Schema.String,
+  message: Schema.String,
+}) {}
+
 /** The page sends this header with every call; see `cli/page.ts`. */
 export const tokenHeader = "x-dot-token";
 export const rpcPath = "/rpc";
@@ -50,12 +60,14 @@ export class DotRpcs extends RpcGroup.make(
   }),
   /** The page names what to do. Which commands that takes is decided here. */
   Rpc.make("Perform", {
-    error: DotError,
+    error: Schema.Union([DotError, NotAllowed]),
     payload: { task: Task },
     stream: true,
     success: TaskEvent,
   }),
   Rpc.make("Read", { error: DotError, payload: Readable, success: Contents }),
+  /** Opens the settings of macOS where an app gets that permission. */
+  Rpc.make("OpenPermissions", { error: DotError }),
   /** Why edits are not being saved or pushed, repeated for as long as the page is open. */
   Rpc.make("SyncProblems", {
     stream: true,

@@ -20,6 +20,11 @@ export class Machine extends Context.Service<
     /** Where apps are: `shared` is where Homebrew puts them. Empty without Mac apps. */
     readonly appFolders: { readonly own: string; readonly shared: string };
     readonly host: string;
+    /**
+     * The bundle ID of the app dot was started from, such as a terminal. macOS
+     * gives dot the permissions of that app. Empty when nothing says.
+     */
+    readonly startedBy: string;
     /** Folders to search for programs, also when dot starts without a login shell. */
     readonly bins: readonly string[];
     /** An absolute path from one that may start with `~/`. */
@@ -47,6 +52,9 @@ export class Machine extends Context.Service<
         home,
         host: hostname().split(".")[0] ?? "This machine",
         isMac: platform() === "darwin",
+        startedBy: yield* Config.String("__CFBundleIdentifier").pipe(
+          Config.withDefault("")
+        ),
       });
     })
   );

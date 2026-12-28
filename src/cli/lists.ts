@@ -138,6 +138,23 @@ export const brewfileHeadings = (text: string) => {
   return headings;
 };
 
+/** The comment above a block of paths in config.toml -> what they are. */
+export const configHeadings = (text: string) => {
+  const headings = new Map<string, string>();
+  let heading = "";
+  for (const line of text.split("\n")) {
+    const path = /^"(?<path>~\/[^"]+)"\s*=/u.exec(line)?.groups?.path;
+    if (path !== undefined) {
+      headings.set(path, heading);
+    } else if (line.startsWith("#") && heading === "") {
+      heading = line.replace(/^#+\s*/u, "").replace(/\s*[.(:].*$/u, "");
+    } else if (line === "") {
+      heading = "";
+    }
+  }
+  return headings;
+};
+
 const keyOf = /^\s*(?:"(?<quoted>[^"]+)"|(?<bare>[\w-]+))\s*=/u;
 
 /** Takes a name out of one table, however its line is aligned or commented. */
@@ -220,6 +237,11 @@ export class Lists extends Context.Service<
       list: Kind | "ignore",
       name: string
     ) => Effect.Effect<void, Unreadable>;
+    /** Path -> the heading it stands under in config.toml. */
+    readonly fileHeadings: Effect.Effect<
+      ReadonlyMap<string, string>,
+      Unreadable
+    >;
     /** `brew jq` or `cask zed` -> the heading it stands under. */
     readonly headings: Effect.Effect<ReadonlyMap<string, string>, Unreadable>;
   }
@@ -350,6 +372,7 @@ export class Lists extends Context.Service<
         agents: load("agents.toml", AgentsToml),
         brewfile: file("Brewfile"),
         drop,
+        fileHeadings: text("config.toml").pipe(Effect.map(configHeadings)),
         headings: text("Brewfile").pipe(Effect.map(brewfileHeadings)),
         mcp: load("agents/mcp.toml", McpToml).pipe(
           Effect.map((all) => all.mcp_servers)

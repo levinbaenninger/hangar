@@ -5,11 +5,13 @@ import { Effect, Ref, Stream } from "effect";
 import { hurdleOf, pickCask } from "../src/cli/casks.ts";
 import { Changes } from "../src/cli/changes.ts";
 import { Contents } from "../src/cli/contents.ts";
+import { mask } from "../src/cli/definitions.ts";
 import { Inventory } from "../src/cli/inventory.ts";
+import { Permission } from "../src/cli/permission.ts";
 import { Shell } from "../src/cli/shell.ts";
 import { asEvents } from "../src/cli/tasks.ts";
 import type { ItemKey, Kind } from "../src/shared/domain.ts";
-import { addPstack, cask, makeMachine } from "./fixture.ts";
+import { addPstack, cask, makeMachine, packageCask } from "./fixture.ts";
 
 /** Uninstalls the way the page does, and answers with the error if there is one. */
 const remove = Effect.fnUntraced(function* (...items: ItemKey[]) {
@@ -157,6 +159,45 @@ describe("moving an app to Homebrew", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
+  it.effect("runs the installer of one that has no app to adopt", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* Effect.gen(function* () {
+        const changes = yield* Changes;
+        const inventory = yield* Inventory;
+        const shell = yield* Shell;
+        const { cask: zoom } =
+          (yield* inventory.otherApps).find(({ name }) => name === "Zoom") ??
+          {};
+
+        expect(zoom).toMatchObject({ name: "zoom", needsTerminal: true });
+
+        yield* asEvents(shell, (run) => changes.move(["Zoom"], run)).pipe(
+          Stream.runDrain
+        );
+      }).pipe(Effect.provide(machine.layer));
+
+      expect(yield* Ref.get(machine.ran)).toStrictEqual([
+        "brew install --cask zoom",
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("stops before Homebrew starts when macOS would not allow it", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const error = yield* Permission.use((permission) =>
+        permission.toChange([
+          "/Applications/Fine.app",
+          "/Applications/Locked.app",
+        ])
+      ).pipe(Effect.provide(machine.layer), Effect.flip);
+
+      expect(error.app).toBe("My Terminal");
+      expect(error.message).toContain("change Locked");
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   it.effect("refuses an app that only has the same name", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine;
@@ -172,25 +213,67 @@ describe("moving an app to Homebrew", () => {
     const stable = cask("a", "A.app", "com.a");
     const beta = cask("a@beta", "A.app", "com.a");
     const twin = cask("b", "A.app", "com.a");
-    const app = { bundleId: "com.a" };
+    const app = { bundleId: "com.a", file: "A.app" };
 
-    expect(pickCask([beta, stable], app)).toBe(stable);
-    expect(pickCask([beta], app)).toBe(beta);
-    expect(pickCask([stable, twin], app)).toBeUndefined();
-    expect(pickCask([stable], { bundleId: "" })).toBeUndefined();
+    expect(pickCask([beta, stable], [], app)).toBe(stable);
+    expect(pickCask([beta], [], app)).toBe(beta);
+    expect(pickCask([stable, twin], [], app)).toBeUndefined();
+    expect(pickCask([stable], [], { ...app, bundleId: "" })).toBeUndefined();
+  });
+
+  it("accepts the only cask of that name from the same vendor", () => {
+    const pi = cask("pi", "Pi.app", "com.pi.Old Name");
+    const app = { bundleId: "com.pi.imager", file: "Pi.app" };
+
+    expect(pickCask([pi], [], app)).toBe(pi);
+    expect(
+      pickCask([pi], [], { ...app, bundleId: "com.pine.x" })
+    ).toBeUndefined();
+  });
+
+  it("finds the installer that brought an app", () => {
+    const zoom = packageCask("zoom", "com.zoom");
+    const admins = packageCask("zoom-for-it-admins", "com.zoom");
+    const other = packageCask("zoomer", "com.zoomer");
+    const app = { bundleId: "com.zoom", file: "zoom.us.app" };
+
+    expect(pickCask([], [admins, other, zoom], app)).toBe(zoom);
+    expect(pickCask([], [other], app)).toBeUndefined();
+  });
+
+  it("names the successor of a discontinued app", () => {
+    const old = {
+      ...cask("codex-app", "Codex.app", "com.codex"),
+      deprecated: true,
+      deprecation_replacement_cask: "chatgpt",
+    };
+    const app = { bundleId: "com.codex", file: "Codex.app" };
+    const installed = { ...app, path: "/Applications/Codex.app", version: "1" };
+
+    expect(pickCask([old], [], app)).toBe(old);
+    expect(
+      hurdleOf(old, installed, "/Applications", new Set(["chatgpt"]))
+    ).toContain("chatgpt replaces it, and you have that already");
   });
 
   it.each([
     [true, "1.0", "/Applications", null],
     [false, "2.0", "/Applications", null],
-    [false, "1.0", "/Applications", "Both have to be the same"],
+    [false, "1.0", "/Applications", "Update it from 1.0 to 2.0 first"],
+    [false, "3.0", "/Applications", "older version 2.0"],
+    [false, "v2.0 (7)", "/Applications", null],
     [true, "2.0", "/Users/me/Applications", "second copy"],
   ] as const)(
     "with updates %s, version %s in %s: %s",
     (updates, version, folder, expected) => {
       const hurdle = hurdleOf(
         { ...cask("a", "A.app", "com.a"), auto_updates: updates },
-        { bundleId: "com.a", path: `${folder}/A.app`, version },
+        {
+          bundleId: "com.a",
+          file: "A.app",
+          path: `${folder}/A.app`,
+          version,
+        },
         "/Applications"
       );
 
@@ -227,7 +310,52 @@ describe("looking into a file or skill", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
+  it.effect("shows an MCP server in every file it is set up in", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* machine.write(
+        "~/.codex/config.toml",
+        'model = "private"\n[mcp_servers.paper]\ncommand = "paper"\nstartup_timeout_sec = 9\n'
+      );
+      const read = (path: string) =>
+        Contents.use((contents) =>
+          contents.read({ name: "paper", path, type: "mcp" })
+        ).pipe(Effect.provide(machine.layer));
+      const first = yield* read("");
+      const codex = yield* read("~/.codex/config.toml");
+
+      expect(first.files).toStrictEqual([
+        "~/.claude.json",
+        "~/.codex/config.toml",
+      ]);
+      expect(first.text).toContain('"command": "paper"');
+      expect(codex.text).toContain("startup_timeout_sec = 9");
+      expect(codex.text).not.toContain("private");
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it("hides the secrets of an MCP server, and only those", () => {
+    expect(
+      mask({
+        args: ["--api-key", "abc", "--token=abc", "--port", "80"],
+        bearer_token_env_var: "MY_TOKEN",
+        env: { API_KEY: "abc", MODE: "fast" },
+        env_vars: ["MY_TOKEN"],
+        headers: { "X-Anything": "abc" },
+        url: "https://me:abc@x.dev/mcp?key=abc&mode=fast",
+      })
+    ).toStrictEqual({
+      args: ["--api-key", "••••••", "--token=••••••", "--port", "80"],
+      bearer_token_env_var: "MY_TOKEN",
+      env: { API_KEY: "••••••", MODE: "fast" },
+      env_vars: ["MY_TOKEN"],
+      headers: { "X-Anything": "••••••" },
+      url: "https://me:••••••@x.dev/mcp?key=••••••&mode=fast",
+    });
+  });
+
   it.effect.each([
+    ["mcp", "__proto__", ""],
     ["file", "~/.ssh/id_ed25519", ""],
     ["skill", "tdd", "../../.skill-lock.json"],
     ["skill", "../..", ""],

@@ -2,7 +2,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
-import { PortNumber } from "../shared/domain.ts";
+import { Kind, PortNumber } from "../shared/domain.ts";
 import { Casks } from "./casks.ts";
 import { Changes } from "./changes.ts";
 import { Contents } from "./contents.ts";
@@ -12,10 +12,12 @@ import { Lists } from "./lists.ts";
 import { Machine } from "./machine.ts";
 import { Network } from "./network.ts";
 import { open, serve } from "./page.ts";
+import { Permission } from "./permission.ts";
 import { Setup } from "./setup.ts";
 import { Shell } from "./shell.ts";
 import { Skills } from "./skills.ts";
 import { Sync } from "./sync.ts";
+import { listable } from "./terminal.ts";
 import * as Terminal from "./terminal.ts";
 
 const name = Argument.String("name").pipe(
@@ -23,6 +25,11 @@ const name = Argument.String("name").pipe(
 );
 const file = Argument.String("file").pipe(
   Argument.withDescription("A tracked file, like ~/.zshrc")
+);
+
+const kind = Flag.Literals("kind", Kind.literals).pipe(
+  Flag.withDescription("Only this kind, when several share the name"),
+  Flag.optional
 );
 
 const port = Argument.Int("port").pipe(
@@ -51,16 +58,37 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
       Command.withDescription("Run the server behind dot open"),
       Command.unlisted
     ),
+    Command.make(
+      "list",
+      {
+        json: Flag.Boolean("json").pipe(
+          Flag.withDescription("Everything that is known, for programs"),
+          Flag.withDefault(false)
+        ),
+        kind: Argument.Literals("kind", listable).pipe(
+          Argument.withDescription(`One of ${listable.join(", ")}`),
+          Argument.optional
+        ),
+      },
+      (input) => Terminal.list(input)
+    ).pipe(
+      Command.withDescription("List what is installed, tracked or missing")
+    ),
     Command.make("add", { name }, (input) => Terminal.add(input.name)).pipe(
       Command.withDescription("Put something you installed on its list")
     ),
     Command.make("ignore", { name }, (input) =>
       Terminal.ignore(input.name)
     ).pipe(Command.withDescription("Stop reporting something")),
-    Command.make("remove", { name }, (input) =>
-      Terminal.remove(input.name)
+    Command.make("remove", { kind, name }, (input) =>
+      Terminal.remove(input.name, input.kind)
     ).pipe(
       Command.withDescription("Uninstall something and take it off its list")
+    ),
+    Command.make("move", { name }, (input) => Terminal.move(input.name)).pipe(
+      Command.withDescription(
+        "Let Homebrew take over an app that was downloaded by hand"
+      )
     ),
     Command.make(
       "share",
@@ -113,6 +141,7 @@ const services = Layer.mergeAll(
   Changes.layer,
   Contents.layer
 ).pipe(
+  Layer.provideMerge(Permission.layer),
   Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
   Layer.provideMerge(
     Layer.mergeAll(Lists.layer, Sync.layer, Skills.layer, Casks.layer)
@@ -131,7 +160,7 @@ const fail = (error: { readonly message: string }) =>
   );
 
 Command.run(dot, { version: "2.0.0" }).pipe(
-  Effect.catchTag(["DotError", "Unreadable"], fail),
+  Effect.catchTag(["DotError", "NotAllowed", "Unreadable"], fail),
   Effect.provide(services),
   (program) => {
     NodeRuntime.runMain(program);

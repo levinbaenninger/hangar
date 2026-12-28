@@ -9,6 +9,7 @@ import { Inventory } from "../src/cli/inventory.ts";
 import { Lists } from "../src/cli/lists.ts";
 import { Machine } from "../src/cli/machine.ts";
 import { Network } from "../src/cli/network.ts";
+import { Permission } from "../src/cli/permission.ts";
 import { Setup } from "../src/cli/setup.ts";
 import { Shell, Unreadable, describe } from "../src/cli/shell.ts";
 import { Skills } from "../src/cli/skills.ts";
@@ -51,7 +52,10 @@ const node = (name: string, online: boolean, ip: string) => ({
 
 /** An entry of Homebrew's list of apps. */
 export const cask = (token: string, app: string, bundleId: string) => ({
-  artifacts: [{ app: [app] }, { uninstall: [{ quit: bundleId }] }],
+  artifacts: [{ app: [app] }, { uninstall: [{ quit: bundleId }] }] as Record<
+    string,
+    unknown
+  >[],
   auto_updates: true,
   deprecated: false,
   desc: null,
@@ -59,6 +63,15 @@ export const cask = (token: string, app: string, bundleId: string) => ({
   homepage: "https://example.com",
   token,
   version: "2.0,1",
+});
+
+/** One that runs an installer, and only mentions the app. */
+export const packageCask = (token: string, bundleId: string) => ({
+  ...cask(token, "", bundleId),
+  artifacts: [
+    { uninstall: [{ quit: bundleId }] },
+    { pkg: [`${token}.pkg`] },
+  ] as Record<string, unknown>[],
 });
 
 /** What the fake machine answers. A command that is not here fails. */
@@ -124,10 +137,18 @@ const answer = (command: string) => {
     return "python\n";
   }
   if (command.startsWith("plutil -extract CFBundleIdentifier")) {
-    return command.includes("Rex.app") ? "com.rex\n" : "com.other\n";
+    const app =
+      /(?<name>Rex|Zoom)\.app/u.exec(command)?.groups?.name ?? "other";
+    return `com.${app.toLowerCase()}\n`;
   }
   if (command.startsWith("plutil")) {
     return "1.0\n";
+  }
+  if (/^(?:rm|touch) /u.test(command)) {
+    return command.includes("Locked.app") ? undefined : "";
+  }
+  if (command.startsWith("mdfind")) {
+    return "/Applications/My Terminal.app\n";
   }
   if (command.startsWith("git -C")) {
     return "";
@@ -168,7 +189,9 @@ export const makeShell = (
       const found = answer(describe(command));
       return found === undefined
         ? Effect.fail(
-            new Unreadable({ message: `${describe(command)}: not here` })
+            new Unreadable({
+              message: `${describe(command)}: ${command[0] === "touch" ? "Operation not permitted" : "not here"}`,
+            })
           )
         : Effect.succeed(found);
     },
@@ -227,12 +250,15 @@ export const makeMachine = Effect.gen(function* () {
   yield* write("~/Shared/Linear.app/Contents/Info.plist", "");
   yield* write("~/Shared/Rex.app/Contents/Info.plist", "");
   yield* write("~/Shared/Steam.app/Contents/Info.plist", "");
+  yield* write("~/Shared/Zoom.app/Contents/Info.plist", "");
   yield* write(
     "~/.cache/dot/casks.json",
     JSON.stringify([
       cask("rex", "Rex.app", "com.rex"),
       cask("rex@beta", "Rex.app", "com.rex"),
       cask("steam", "Steam.app", "com.valve"),
+      packageCask("zoom", "com.zoom"),
+      packageCask("zoom-for-it-admins", "com.zoom"),
     ])
   );
   yield* write("~/.agents/skills/rex/SKILL.md", skill("Drives Rex."));
@@ -251,7 +277,7 @@ export const makeMachine = Effect.gen(function* () {
     if (command.startsWith("brew uninstall --cask")) {
       yield* fs.remove(at(`~/brew/Caskroom/${last}`), { recursive: true });
     }
-    if (command.startsWith("brew install --cask --adopt")) {
+    if (command.startsWith("brew install --cask")) {
       yield* fs.makeDirectory(at(`~/brew/Caskroom/${last}`));
     }
     if (command.includes("skills@latest remove")) {
@@ -271,11 +297,13 @@ export const makeMachine = Effect.gen(function* () {
         home,
         host: "test",
         isMac: true,
+        startedBy: "com.example.terminal",
       })
     ),
     Layer.succeed(Shell, makeShell(home, ran, effects))
   );
   const layer = Layer.mergeAll(Setup.layer, Changes.layer, Contents.layer).pipe(
+    Layer.provideMerge(Permission.layer),
     Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
     Layer.provideMerge(
       Layer.mergeAll(Lists.layer, Sync.layer, Skills.layer, Casks.layer)

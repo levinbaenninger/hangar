@@ -34,13 +34,17 @@ const Published = Schema.Struct({
   auto_updates: Schema.NullOr(Schema.Boolean),
   bundle_short_version: Schema.optionalKey(Schema.NullOr(Schema.String)),
   deprecated: Schema.Boolean,
+  deprecation_replacement_cask: Schema.optionalKey(
+    Schema.NullOr(Schema.String)
+  ),
   desc: Schema.NullOr(Schema.String),
   disabled: Schema.Boolean,
   homepage: Schema.String,
+  name: Schema.optionalKey(Schema.Array(Schema.String)),
   token: Schema.String,
   version: Schema.String,
 });
-type Published = typeof Published.Type;
+export type Published = typeof Published.Type;
 
 /** Homebrew's own list of every app it can install. */
 const address = "https://formulae.brew.sh/api/cask.json";
@@ -48,44 +52,140 @@ const day = 86_400_000;
 
 interface Installed {
   readonly bundleId: string;
+  /** Its file name, such as `Zed.app`. */
+  readonly file: string;
   readonly path: string;
   readonly version: string;
 }
 
-/**
- * The cask for an app, when there is no doubt: it installs an app with this
- * name, mentions its bundle ID, and is the only one, or the only stable one.
- */
-export const pickCask = (
-  candidates: readonly Published[],
-  { bundleId }: Pick<Installed, "bundleId">
-) => {
-  const sure = candidates.filter(
-    ({ artifacts, deprecated, disabled }) =>
-      !deprecated &&
-      !disabled &&
-      bundleId !== "" &&
-      JSON.stringify(artifacts).includes(bundleId)
-  );
-  const stable = sure.filter(({ token }) => !token.includes("@"));
-  const best = stable.length > 0 ? stable : sure;
-  return best.length === 1 ? best[0] : undefined;
+/** Runs an installer, so Homebrew does not know which apps come out of it. */
+const isPackage = ({ artifacts }: Published) =>
+  artifacts.some((artifact) => "pkg" in artifact || "installer" in artifact) &&
+  !artifacts.some((artifact) => "app" in artifact);
+
+/** `com.zed` for `com.zed.Editor`, but `io.github.me` where many share a host. */
+const vendorOf = (bundleId: string) => {
+  const parts = bundleId.split(".");
+  return parts.slice(0, parts[1] === "github" ? 3 : 2).join(".");
 };
 
-/** Homebrew adopts an app only if it is in place and, mostly, the same version. */
+const mentions = ({ artifacts }: Published, id: string) => {
+  const literal = id.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+  return (
+    id.includes(".") &&
+    new RegExp(String.raw`(?<![\w.-])${literal}(?![\w-])`, "u").test(
+      JSON.stringify(artifacts)
+    )
+  );
+};
+
+/** The one meant by most people: no `@beta`, and `zoom` over `zoom-for-it-admins`. */
+const plainest = (casks: readonly Published[], app: string) => {
+  const stable = casks.filter(({ token }) => !token.includes("@"));
+  const best = stable.length > 0 ? stable : casks;
+  if (best.length === 1) {
+    return best[0];
+  }
+  const packages = best.filter(isPackage);
+  if (packages.length < best.length) {
+    return;
+  }
+  const title = app.replace(/\.app$/u, "");
+  return (
+    packages.find(({ name = [] }) => name.includes(title)) ??
+    packages.find(({ token }) =>
+      packages.every(
+        (other) => other.token === token || other.token.startsWith(`${token}-`)
+      )
+    )
+  );
+};
+
+/**
+ * The cask for an app, when there is no doubt. It has to mention the bundle ID,
+ * and be the only one. Where one cask alone has an app of this name, the same
+ * vendor is enough. One that Homebrew gave up counts only without another.
+ */
+const pickApp = (
+  casks: readonly Published[],
+  { bundleId, file }: Pick<Installed, "bundleId" | "file">
+) => {
+  const able = casks.filter(({ disabled }) => !disabled);
+  const sure = able.filter((cask) => mentions(cask, bundleId));
+  const [only, ...others] = able;
+  const isAlone =
+    only !== undefined &&
+    others.length === 0 &&
+    !isPackage(only) &&
+    JSON.stringify(only.artifacts).includes(`${vendorOf(bundleId)}.`);
+  const found = sure.length === 0 && isAlone && bundleId !== "" ? able : sure;
+  const current = found.filter(({ deprecated }) => !deprecated);
+  return plainest(current.length > 0 ? current : found, file);
+};
+
+/** The cask whose installer brought an app here, if it names the app at all. */
+const pickPackage = (
+  packages: readonly Published[],
+  { bundleId, file }: Pick<Installed, "bundleId" | "file">
+) =>
+  plainest(
+    packages.filter(
+      (cask) =>
+        !cask.disabled &&
+        !cask.deprecated &&
+        (mentions(cask, bundleId) ||
+          JSON.stringify(cask.artifacts).includes(`"/Applications/${file}"`))
+    ),
+    file
+  );
+
+/** The cask for an app, one that has the app itself before an installer. */
+export const pickCask = (
+  casks: readonly Published[],
+  packages: readonly Published[],
+  app: Pick<Installed, "bundleId" | "file">
+) => pickApp(casks, app) ?? pickPackage(packages, app);
+
+/** `1.2` for `v1.2 (345)`. */
+const plainVersion = (version: string) =>
+  version.replace(/^v/u, "").replace(/[\s,(].*$/u, "");
+
+const isNewer = (a: string, b: string) =>
+  a.localeCompare(b, "en", { numeric: true }) > 0;
+
+/** Why Homebrew can't take over an app as it is now. */
 export const hurdleOf = (
   cask: Published,
   installed: Installed,
-  shared: string
+  shared: string,
+  others: ReadonlySet<string> = new Set()
 ) => {
+  if (cask.deprecated) {
+    const next = cask.deprecation_replacement_cask ?? "";
+    if (next === "") {
+      return "Homebrew no longer offers it.";
+    }
+    return `It is discontinued. ${next} replaces it${others.has(next) ? ", and you have that already" : ""}.`;
+  }
   if (!installed.path.startsWith(`${shared}/`)) {
     return "It is in your own Applications folder. Homebrew would install a second copy.";
   }
-  const version =
-    cask.bundle_short_version ?? cask.version.replace(/,.*$/u, "");
-  return cask.auto_updates === true || version === installed.version
-    ? null
-    : `Homebrew has version ${version}, this is ${installed.version}. Both have to be the same.`;
+  const theirs = plainVersion(cask.bundle_short_version ?? cask.version);
+  const ours = plainVersion(installed.version);
+  if (isPackage(cask)) {
+    if (!cask.artifacts.some((artifact) => "pkg" in artifact)) {
+      return "Homebrew only downloads its installer.";
+    }
+    return isNewer(ours, theirs)
+      ? `Homebrew still has the older version ${theirs}.`
+      : null;
+  }
+  if (cask.auto_updates === true || theirs === ours) {
+    return null;
+  }
+  return isNewer(theirs, ours)
+    ? `Update it from ${ours} to ${theirs} first. Homebrew needs the same version.`
+    : `Homebrew still has the older version ${theirs}.`;
 };
 
 /** Finds apps in Homebrew that were installed without it. */
@@ -93,7 +193,9 @@ export class Casks extends Context.Service<
   Casks,
   {
     readonly describe: (
-      apps: ReadonlyMap<string, string>
+      apps: ReadonlyMap<string, string>,
+      /** The casks that are installed. */
+      installed: ReadonlySet<string>
     ) => Effect.Effect<readonly OtherApp[]>;
   }
 >()("dot/cli/Casks") {
@@ -104,10 +206,10 @@ export class Casks extends Context.Service<
       const path = yield* Path.Path;
       const machine = yield* Machine;
       const shell = yield* Shell;
-      const file = machine.at("~/.cache/dot/casks.json");
+      const cache = machine.at("~/.cache/dot/casks.json");
 
       const age = Effect.gen(function* () {
-        const { mtime } = yield* fs.stat(file);
+        const { mtime } = yield* fs.stat(cache);
         const now = yield* Clock.currentTimeMillis;
         return Option.match(mtime, {
           onNone: () => day,
@@ -116,8 +218,8 @@ export class Casks extends Context.Service<
       }).pipe(Effect.orElseSucceed(() => day));
 
       const download = Effect.gen(function* () {
-        yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-        const partial = `${file}.part`;
+        yield* fs.makeDirectory(path.dirname(cache), { recursive: true });
+        const partial = `${cache}.part`;
         yield* shell.read(
           "curl",
           "-fsSL",
@@ -128,17 +230,17 @@ export class Casks extends Context.Service<
           partial,
           address
         );
-        yield* fs.rename(partial, file);
+        yield* fs.rename(partial, cache);
       });
 
-      /** App file name -> the casks that install it. */
-      const byApp = yield* Effect.gen(function* () {
+      /** The casks by the app they install, and those that run an installer. */
+      const published = yield* Effect.gen(function* () {
         if ((yield* age) >= day) {
           // An older list is fine when there is no connection.
           yield* Effect.ignore(download);
         }
         const casks = yield* fs
-          .readFileString(file)
+          .readFileString(cache)
           .pipe(
             Effect.flatMap(
               Schema.decodeEffect(
@@ -146,22 +248,25 @@ export class Casks extends Context.Service<
               )
             )
           );
-        const found = new Map<string, Published[]>();
+        const apps = new Map<string, Published[]>();
         for (const cask of casks) {
-          const apps = yield* Schema.decodeEffect(Artifacts)(
+          const names = yield* Schema.decodeEffect(Artifacts)(
             cask.artifacts
           ).pipe(
             Effect.map(appsOf),
             Effect.orElseSucceed((): string[] => [])
           );
-          for (const app of apps) {
-            found.set(app, [...(found.get(app) ?? []), cask]);
+          for (const app of names) {
+            apps.set(app, [...(apps.get(app) ?? []), cask]);
           }
         }
-        return found;
+        return { apps, packages: casks.filter(isPackage) };
       }).pipe(
         Effect.mapError((error) => new Unreadable({ message: error.message })),
-        Effect.orElseSucceed(() => new Map<string, Published[]>()),
+        Effect.orElseSucceed(() => ({
+          apps: new Map<string, Published[]>(),
+          packages: [],
+        })),
         Effect.cachedWithTTL("6 hours")
       );
 
@@ -180,26 +285,27 @@ export class Casks extends Context.Service<
           );
 
       const describe = Effect.fn("Casks.describe")(function* (
-        apps: ReadonlyMap<string, string>
+        apps: ReadonlyMap<string, string>,
+        present: ReadonlySet<string>
       ) {
-        const casks = yield* byApp;
+        const { apps: byApp, packages } = yield* published;
         return yield* Effect.forEach(
           apps,
-          Effect.fnUntraced(function* ([fileName, app]) {
+          Effect.fnUntraced(function* ([file, app]) {
             const isFromStore = yield* fs
               .exists(path.join(app, "Contents/_MASReceipt"))
               .pipe(Effect.orElseSucceed(() => false));
-            const name = fileName.replace(/\.app$/u, "");
-            const candidates = casks.get(fileName) ?? [];
-            if (isFromStore || candidates.length === 0) {
+            const name = file.replace(/\.app$/u, "");
+            if (isFromStore) {
               return { cask: null, isFromStore, name } satisfies OtherApp;
             }
             const installed = {
               bundleId: yield* plist(app, "CFBundleIdentifier"),
+              file,
               path: app,
               version: yield* plist(app, "CFBundleShortVersionString"),
             };
-            const cask = pickCask(candidates, installed);
+            const cask = pickCask(byApp.get(file) ?? [], packages, installed);
             return {
               cask: cask
                 ? {
@@ -208,9 +314,11 @@ export class Casks extends Context.Service<
                     hurdle: hurdleOf(
                       cask,
                       installed,
-                      machine.appFolders.shared
+                      machine.appFolders.shared,
+                      present
                     ),
                     name: cask.token,
+                    needsTerminal: isPackage(cask),
                   }
                 : null,
               isFromStore,

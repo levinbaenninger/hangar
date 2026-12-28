@@ -3,12 +3,14 @@ import { Context, Effect, Layer } from "effect";
 import { itemId } from "../shared/domain.ts";
 import type { Item, ItemKey, Kind } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
+import type { NotAllowed } from "../shared/rpc.ts";
 import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
+import { Permission } from "./permission.ts";
 import type { Command, Unreadable } from "./shell.ts";
 import type { Run } from "./tasks.ts";
 
-type Failure = DotError | Unreadable;
+type Failure = DotError | NotAllowed | Unreadable;
 
 /** The commands that uninstall things of one kind. */
 const uninstall = (
@@ -67,6 +69,7 @@ export class Changes extends Context.Service<
     Effect.gen(function* () {
       const inventory = yield* Inventory;
       const lists = yield* Lists;
+      const permission = yield* Permission;
 
       /** Only what dot itself found, so nothing else ends up in a command. */
       const known = Effect.fnUntraced(function* (keys: readonly ItemKey[]) {
@@ -159,6 +162,15 @@ export class Changes extends Context.Service<
         run: Run
       ) {
         const items = yield* known(keys);
+        const apps = items.filter(
+          ({ kind, remove: how }) => kind === "app" && how === "uninstall"
+        );
+        if (apps.length > 0) {
+          const paths = yield* inventory.appPaths;
+          yield* permission.toChange(
+            apps.flatMap((item) => paths[itemId(item)] ?? [])
+          );
+        }
         const left: Item[] = [];
         for (const [kind, some] of Map.groupBy(items, (item) => item.kind)) {
           left.push(...(yield* removeKind(kind, some, run)));
@@ -190,11 +202,20 @@ export class Changes extends Context.Service<
                 message: `${name}: ${cask.hurdle}`,
               });
             }
-            return cask.name;
+            return { ...cask, app: name };
           })
         );
-        for (const cask of casks) {
-          if (yield* run("brew", "install", "--cask", "--adopt", cask)) {
+        // An installer runs as root, which may change any app.
+        const adopted = casks.filter(({ needsTerminal }) => !needsTerminal);
+        if (adopted.length > 0) {
+          const paths = yield* inventory.appPaths;
+          yield* permission.toChange(
+            adopted.flatMap(({ app }) => paths[`other ${app}`] ?? [])
+          );
+        }
+        for (const { name: cask, needsTerminal } of casks) {
+          const how = needsTerminal ? [] : ["--adopt"];
+          if (yield* run("brew", "install", "--cask", ...how, cask)) {
             yield* inventory.forget;
             yield* (
               inventory

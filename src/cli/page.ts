@@ -41,6 +41,7 @@ import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
 import { Machine } from "./machine.ts";
 import { Network } from "./network.ts";
+import { Permission } from "./permission.ts";
 import { Setup } from "./setup.ts";
 import { Shell } from "./shell.ts";
 import type { Unreadable } from "./shell.ts";
@@ -161,6 +162,7 @@ const handlers = DotRpcs.toLayer(
     const inventory = yield* Inventory;
     const network = yield* Network;
     const lists = yield* Lists;
+    const permission = yield* Permission;
     const setup = yield* Setup;
     const shell = yield* Shell;
     const sync = yield* Sync;
@@ -202,6 +204,7 @@ const handlers = DotRpcs.toLayer(
             })
           )
         ),
+      OpenPermissions: () => readable(permission.openSettings),
       Overview: () => readable(inventory.overview),
       Perform: ({ task }) =>
         Stream.unwrap(
@@ -215,8 +218,10 @@ const handlers = DotRpcs.toLayer(
                   new DotError({ message: "Something else is still running." })
                 )
               : perform(task).pipe(
-                  Stream.mapError(
-                    (error) => new DotError({ message: error.message })
+                  Stream.mapError((error) =>
+                    error._tag === "NotAllowed"
+                      ? error
+                      : new DotError({ message: error.message })
                   )
                 );
           })

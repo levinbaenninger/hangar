@@ -19,11 +19,18 @@ describe("what other machines can open", () => {
       expect(network.ports).toStrictEqual([
         {
           isApp: true,
+          isOnLan: true,
           port: 3773,
           program: "T3 Code",
           url: "http://mac:3773",
         },
-        { isApp: false, port: 5173, program: "facet (node)", url: null },
+        {
+          isApp: false,
+          isOnLan: false,
+          port: 5173,
+          program: "facet (node)",
+          url: null,
+        },
       ]);
       expect(network.shares.map((share) => share.url)).toStrictEqual([
         "https://mac.tail1.ts.net",

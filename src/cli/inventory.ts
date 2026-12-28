@@ -459,9 +459,12 @@ export class Inventory extends Context.Service<
             return [title.toLowerCase(), title] as const;
           })
         );
+        const own = yield* skills.own;
         const hosts = Object.entries(installed).flatMap(([name, source]) => {
-          const host = source === "" ? apps.get(name) : undefined;
-          return host === undefined ? [] : [[name, host] as const];
+          const host = own.has(name) ? "your dotfiles" : apps.get(name);
+          return source !== "" || host === undefined
+            ? []
+            : [[name, host] as const];
         });
         return {
           hosts: Object.fromEntries(hosts),
@@ -568,9 +571,24 @@ export class Inventory extends Context.Service<
         return new Map(others.toSorted(([a], [b]) => byName(a, b)));
       });
 
-      const otherApps = brewInfo.pipe(
-        Effect.flatMap(appsBesideBrew),
-        Effect.flatMap(casks.describe)
+      /** The same apps with what Homebrew knows about them, and their paths. */
+      const matched = Effect.gen(function* () {
+        const info = yield* brewInfo;
+        const apps = yield* appsBesideBrew(info);
+        const present = new Set(info.casks.map(({ token }) => token));
+        const described = yield* casks.describe(apps, present);
+        return described.map((other) => ({
+          // Homebrew does not say which apps the installer of a cask left here.
+          isOwned: other.cask !== null && present.has(other.cask.name),
+          other,
+          path: apps.get(`${other.name}.app`) ?? "",
+        }));
+      });
+
+      const otherApps = matched.pipe(
+        Effect.map((all) =>
+          all.filter(({ isOwned }) => !isOwned).map(({ other }) => other)
+        )
       );
 
       const appPaths = Effect.gen(function* () {
@@ -581,8 +599,12 @@ export class Inventory extends Context.Service<
             .slice(0, 1)
             .map((name) => [`app ${cask.token}`, apps.get(name)] as const)
         );
-        const others = [...(yield* appsBesideBrew(info))].map(
-          ([name, where]) => [`other ${name.slice(0, -4)}`, where] as const
+        const others = (yield* matched).map(
+          ({ isOwned, other: { cask, name }, path: where }) =>
+            [
+              isOwned && cask ? `app ${cask.name}` : `other ${name}`,
+              where,
+            ] as const
         );
         return Object.fromEntries(
           [...byCask, ...others].flatMap(([id, where]) =>
@@ -591,27 +613,31 @@ export class Inventory extends Context.Service<
         );
       });
 
-      const trackedFiles = lists.trackedFiles.pipe(
-        Effect.flatMap(
-          Effect.forEach((name) =>
-            fs.stat(machine.at(name)).pipe(
+      const trackedFiles = Effect.gen(function* () {
+        const headings = yield* lists.fileHeadings;
+        return yield* Effect.forEach(
+          yield* lists.trackedFiles,
+          Effect.fnUntraced(function* (name) {
+            const origin = headings.get(name) ?? "";
+            return yield* fs.stat(machine.at(name)).pipe(
               Effect.map((info): TrackedFile => {
                 const changedAt = Option.getOrNull(
                   Option.map(info.mtime, (at) => at.getTime())
                 );
                 return info.type === "File"
-                  ? { changedAt, path: name, type: "file" }
-                  : { changedAt: null, path: name, type: "folder" };
+                  ? { changedAt, origin, path: name, type: "file" }
+                  : { changedAt: null, origin, path: name, type: "folder" };
               }),
               Effect.orElseSucceed((): TrackedFile => ({
                 changedAt: null,
+                origin,
                 path: name,
                 type: "absent",
               }))
-            )
-          )
-        )
-      );
+            );
+          })
+        );
+      });
 
       const overview = Effect.gen(function* () {
         const [found, info, files, others, bundled] = yield* Effect.all(

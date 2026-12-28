@@ -77,6 +77,8 @@ export const Section = Schema.Struct({
 export type Section = typeof Section.Type;
 
 export const TrackedFile = Schema.Struct({
+  /** The heading it stands under in config.toml. */
+  origin: Schema.String,
   /** When a file last changed. Null for a folder, or when it is not here. */
   changedAt: Schema.NullOr(Schema.Finite),
   path: Schema.String,
@@ -94,6 +96,8 @@ export const OtherApp = Schema.Struct({
       /** Why Homebrew can't take the app over as it is now. */
       hurdle: Schema.NullOr(Schema.String),
       name: Schema.String,
+      /** Homebrew runs an installer for it, which asks for a password. */
+      needsTerminal: Schema.Boolean,
     })
   ),
   isFromStore: Schema.Boolean,
@@ -144,6 +148,8 @@ export const PortNumber = Schema.Int.pipe(
 
 /** A port that other machines can open through Tailscale. */
 export const Share = Schema.Struct({
+  /** True when an app listens there, which then usually shared it itself. */
+  isApp: Schema.Boolean,
   /** False when it is on the list of this machine but not shared right now. */
   active: Schema.Boolean,
   machine: Schema.String,
@@ -161,6 +167,8 @@ export type Share = typeof Share.Type;
 export const LocalPort = Schema.Struct({
   /** True for ports of installed apps, which are rarely worth sharing. */
   isApp: Schema.Boolean,
+  /** True when devices on the same Wi-Fi reach it too, not only Tailscale. */
+  isOnLan: Schema.Boolean,
   port: PortNumber,
   program: Schema.String,
   /** The address for other machines, when the program listens beyond localhost. */
@@ -202,7 +210,7 @@ export type NetworkOverview = typeof NetworkOverview.Type;
 export const Readable = Schema.Struct({
   name: Schema.String,
   path: Schema.String,
-  type: Schema.Literals(["file", "plugin", "skill"]),
+  type: Schema.Literals(["file", "mcp", "plugin", "skill"]),
 });
 export type Readable = typeof Readable.Type;
 

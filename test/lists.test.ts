@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   brewfileHeadings,
+  configHeadings,
   dropFromBrewfile,
   dropKey,
   dropTable,
@@ -103,5 +104,25 @@ tdd = ""
 
     expect(headings.get("brew fzf")).toBe("Shell & Terminal");
     expect(headings.get("brew dotnet@8")).toBe("Languages");
+  });
+});
+
+describe("config.toml", () => {
+  it("says which files belong together", () => {
+    const headings = configHeadings(`# About this file
+[dotfiles]
+"~/.config/mise" = { mode = "track" }
+
+# Git and SSH. These differ.
+"~/.gitconfig" = { mode = "track" }
+# A remark about the next one.
+"~/.ssh/config" = { mode = "track" }
+`);
+
+    expect([...headings]).toStrictEqual([
+      ["~/.config/mise", "About this file"],
+      ["~/.gitconfig", "Git and SSH"],
+      ["~/.ssh/config", "Git and SSH"],
+    ]);
   });
 });

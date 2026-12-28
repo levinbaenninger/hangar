@@ -227,6 +227,8 @@ export const parseSs = (output: string) =>
   );
 
 const everywhere = new Set(["*", "0.0.0.0", "::"]);
+const isLoopback = (host: string) =>
+  host.startsWith("127.") || host === "::1" || host === "localhost";
 /** Parts of the system itself, such as AirPlay, which nobody shares. */
 const systemFolders = /^\/(?:System|Library\/Apple|usr\/libexec|usr\/sbin)\//u;
 
@@ -416,6 +418,10 @@ export class Network extends Context.Service<
           );
           return {
             isApp: isAppPath(path),
+            isOnLan: addresses.some(
+              (host) =>
+                everywhere.has(host) || !(own.has(host) || isLoopback(host))
+            ),
             port,
             program: describeProgram(path, folders.get(pid) ?? ""),
             url: isReachable
@@ -436,9 +442,7 @@ export class Network extends Context.Service<
           [lists.shares, serveStatus, localPorts(self, tailnet)],
           { concurrency: "unbounded" }
         );
-        const programs = new Map(
-          ports.map((entry) => [entry.port, entry.program])
-        );
+        const programs = new Map(ports.map((entry) => [entry.port, entry]));
         const wanted = wantedBy(all, name);
         const isActive = new Set(active.map(({ port }) => port));
         const here = [
@@ -448,10 +452,11 @@ export class Network extends Context.Service<
             .map((entry) => ({ ...entry, active: false, target: entry.port })),
         ].map((entry): Share => ({
           active: entry.active,
+          isApp: programs.get(entry.target)?.isApp ?? false,
           machine: name,
           onList: wanted.some(({ port }) => port === entry.port),
           port: entry.port,
-          program: programs.get(entry.target) ?? "",
+          program: programs.get(entry.target)?.program ?? "",
           protocol: entry.protocol,
           url: address(name, tailnet, entry),
         }));
@@ -461,6 +466,7 @@ export class Network extends Context.Service<
             wantedBy(all, other).map((entry): Share => ({
               ...entry,
               active: true,
+              isApp: false,
               machine: other,
               onList: true,
               program: "",

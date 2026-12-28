@@ -1,12 +1,14 @@
 import { styleText } from "node:util";
 
-import { Clock, Console, Effect, Ref, Result } from "effect";
+import { Clock, Console, Effect, Option, Ref, Result } from "effect";
 
 import { daysUntil, kindTitles, shortName } from "../shared/domain.ts";
 import type {
   ItemKey,
   ItemState,
+  Kind,
   NetworkOverview,
+  Overview,
   Protocol,
   Section,
 } from "../shared/domain.ts";
@@ -203,20 +205,103 @@ const attached = <E>(steps: (run: Run) => Effect.Effect<void, E>) =>
 export const apply = Setup.use((setup) => attached(setup.apply));
 export const update = Setup.use((setup) => attached(setup.update));
 
-export const remove = Effect.fn("remove")(function* (name: string) {
+export const listable = [
+  "app",
+  "tool",
+  "skill",
+  "plugin",
+  "mcp",
+  "npm",
+  "file",
+  "other",
+] as const;
+
+/** One flat list, so programs can filter it without knowing the pages. */
+const toList = ({ files, otherApps, sections }: Overview) => [
+  ...sections.flatMap((section) =>
+    section.items.map(
+      ({ about, homepage, kind, name, note, origin, state, title }) => ({
+        about,
+        homepage,
+        kind,
+        name,
+        note,
+        origin,
+        state,
+        title,
+      })
+    )
+  ),
+  ...files.map(({ changedAt, origin, path, type }) => ({
+    changedAt: changedAt === null ? null : new Date(changedAt).toISOString(),
+    kind: "file" as const,
+    name: path,
+    origin,
+    state: type === "absent" ? "missing" : "listed",
+    type,
+  })),
+  ...otherApps.map(({ cask, isFromStore, name }) => ({
+    homebrew: cask?.name ?? null,
+    hurdle: cask?.hurdle ?? null,
+    isFromStore,
+    kind: "other" as const,
+    name,
+    state: "unmanaged",
+  })),
+];
+
+export const list = Effect.fn("list")(function* (options: {
+  readonly json: boolean;
+  readonly kind: Option.Option<(typeof listable)[number]>;
+}) {
+  const inventory = yield* Inventory;
+  const overview = yield* inventory.overview;
+  const isWanted = (kind: string) =>
+    Option.match(options.kind, {
+      onNone: () => true,
+      onSome: (one) => one === kind,
+    });
+  const entries = toList(overview).filter(({ kind }) => isWanted(kind));
+  const failed = overview.sections.filter(
+    ({ error, kind }) => error !== null && isWanted(kind)
+  );
+  for (const { error, kind } of failed) {
+    yield* Console.error(`dot: could not check ${kindTitles[kind]}: ${error}`);
+  }
+  yield* Console.log(
+    options.json
+      ? JSON.stringify(entries, null, 2)
+      : entries
+          .map(({ kind, name, state }) =>
+            [kind.padEnd(7), state.padEnd(10), name].join(" ")
+          )
+          .join("\n")
+  );
+});
+
+export const move = Effect.fn("move")(function* (name: string) {
+  const changes = yield* Changes;
+  yield* attached((run) => changes.move([name], run));
+});
+
+export const remove = Effect.fn("remove")(function* (
+  name: string,
+  only: Option.Option<Kind>
+) {
   const changes = yield* Changes;
   const inventory = yield* Inventory;
   const found = (yield* inventory.sections)
     .flatMap((section) => section.items)
-    .filter((item) => item.name === name || shortName(item.name) === name);
+    .filter((item) => item.name === name || shortName(item.name) === name)
+    .filter((item) => Option.getOrElse(only, () => item.kind) === item.kind);
   const removable = found.filter((item) => item.remove !== null);
   if (removable.length !== 1) {
-    const kinds = removable.map((item) => kindTitles[item.kind]).join(", ");
+    const kinds = removable.map((item) => item.kind).join(" or ");
     return yield* new DotError({
       message:
         removable.length === 0
           ? `nothing called '${name}' can be removed.`
-          : `'${name}' is in several lists: ${kinds}. Pick one with \`dot open\`.`,
+          : `'${name}' is in several lists. Say which with --kind ${kinds}.`,
     });
   }
   yield* attached((run) => changes.remove(removable, run));
