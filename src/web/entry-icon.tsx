@@ -9,18 +9,25 @@ import type { Page } from "./state.ts";
 export const EntryIcon = (props: {
   readonly id: string;
   readonly page: Page;
+  readonly isLarge?: boolean;
 }) => {
   const icons = useAtomValue(() => iconsAtom);
+  const size = () => (props.isLarge === true ? "size-10" : "size-8");
   return (
     <Show
       when={icons()[props.id]}
       fallback={
-        <span class="bg-muted text-muted-foreground grid size-8 shrink-0 place-items-center rounded-lg">
-          <Icon name={props.page} class="size-4" />
+        <span
+          class={`bg-muted text-muted-foreground grid shrink-0 place-items-center rounded-lg ${size()}`}
+        >
+          <Icon
+            name={props.page}
+            class={props.isLarge === true ? "size-5" : "size-4"}
+          />
         </span>
       }
     >
-      {(icon) => <img src={icon()} alt="" class="size-8 shrink-0" />}
+      {(icon) => <img src={icon()} alt="" class={`shrink-0 ${size()}`} />}
     </Show>
   );
 };

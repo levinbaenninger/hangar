@@ -11,6 +11,7 @@ import {
   ifType,
   openIdAtom,
   pageEntriesAtom,
+  pageOf,
   pageTitles,
 } from "./state.ts";
 import type { Entry, Page } from "./state.ts";
@@ -19,13 +20,6 @@ const marks: Partial<Record<ItemState, string>> = {
   ignored: "Ignored",
   missing: "Missing",
   unlisted: "Undecided",
-};
-
-const pageOf = (entry: Entry): Page => {
-  if (entry.type === "item") {
-    return entry.item.kind;
-  }
-  return entry.type === "file" ? "files" : "other";
 };
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });

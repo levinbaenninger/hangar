@@ -224,26 +224,17 @@ export const goTo = (page: Page) => {
   location.hash = page;
 };
 
-const isOnPage = (entry: Entry, page: Page) => {
-  switch (entry.type) {
-    case "item": {
-      return entry.item.kind === page;
-    }
-    case "file": {
-      return page === "files";
-    }
-    case "other": {
-      return page === "other";
-    }
-    default: {
-      return entry satisfies never;
-    }
+/** The page that lists an entry. */
+export const pageOf = (entry: Entry): Page => {
+  if (entry.type === "item") {
+    return entry.item.kind;
   }
+  return entry.type === "file" ? "files" : "other";
 };
 
 export const pageEntriesAtom = Atom.family((page: Page) =>
   Atom.map(entriesAtom, (entries) =>
-    entries.filter((entry) => isOnPage(entry, page))
+    entries.filter((entry) => pageOf(entry) === page)
   )
 );
 

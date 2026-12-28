@@ -26,11 +26,12 @@ import {
   missingAtom,
   networkAtom,
   openIdAtom,
+  pageOf,
   pageTitles,
   pages,
   paletteOpenAtom,
 } from "./state.ts";
-import type { Entry, Page } from "./state.ts";
+import type { Entry } from "./state.ts";
 import { isDark, setTheme, theme } from "./theme.ts";
 
 interface Action {
@@ -42,13 +43,6 @@ interface Action {
   readonly words?: string;
   readonly run: () => void;
 }
-
-const pageOf = (entry: Entry): Page => {
-  if (entry.type === "item") {
-    return entry.item.kind;
-  }
-  return entry.type === "file" ? "files" : "other";
-};
 
 const noteOf = (entry: Entry) =>
   entry.type === "item" ? singular[entry.item.kind] : pageTitles[pageOf(entry)];

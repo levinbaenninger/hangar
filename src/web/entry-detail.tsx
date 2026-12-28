@@ -1,10 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-solid";
 import type { JSX } from "@solidjs/web";
-import { Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 
-import type { Item, TrackedFile } from "../shared/domain.ts";
+import type { Item, ItemState, TrackedFile } from "../shared/domain.ts";
 import { singular } from "../shared/groups.ts";
-import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
   Sheet,
@@ -14,179 +13,216 @@ import {
   SheetTitle,
 } from "./components/ui/sheet.tsx";
 import { canKeep, useDecide } from "./decide.ts";
+import { EntryIcon } from "./entry-icon.tsx";
 import {
   entryName,
   ifType,
   installAtom,
   openEntryAtom,
   openIdAtom,
+  pageOf,
 } from "./state.ts";
 import type { Entry } from "./state.ts";
 import { Command } from "./tips.tsx";
 
-const Block = (props: {
+interface Fact {
+  readonly label: string;
+  readonly text: string;
+  readonly link?: string;
+}
+
+const Facts = (props: { readonly facts: readonly Fact[] }) => (
+  <dl class="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+    <For each={props.facts} keyed={(fact) => fact.label}>
+      {(fact) => (
+        <>
+          <dt class="text-muted-foreground">{fact().label}</dt>
+          <dd class="wrap-anywhere">
+            <Show when={fact().link} fallback={fact().text}>
+              {(link) => (
+                <a
+                  class="underline-offset-4 hover:underline"
+                  href={link()}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {fact().text} <span aria-hidden="true">↗</span>
+                </a>
+              )}
+            </Show>
+          </dd>
+        </>
+      )}
+    </For>
+  </dl>
+);
+
+/** A command with its purpose above it, set apart from the facts. */
+const Task = (props: {
   readonly title: string;
-  readonly children: JSX.Element;
+  readonly command: string;
+  readonly note?: string | undefined;
 }) => (
   <section class="grid gap-2">
-    <h3 class="font-medium">{props.title}</h3>
-    {props.children}
+    <h3 class="text-muted-foreground">{props.title}</h3>
+    <Command text={props.command} />
+    <Show when={props.note}>
+      {(note) => <p class="text-muted-foreground">{note()}</p>}
+    </Show>
   </section>
 );
 
-const Decision = (props: { readonly item: Item }) => {
+const Actions = (props: { readonly item: Item }) => {
   const decide = useDecide();
-  const line = () =>
-    typeof props.item.keep === "string" ? undefined : props.item.keep.line;
+  const install = useAtomSet(() => installAtom);
   const whyNot = () =>
     typeof props.item.keep === "string" ? props.item.keep : undefined;
   return (
-    <div class="grid gap-3">
-      <div class="flex flex-wrap gap-2">
-        <Show when={canKeep(props.item)}>
-          <Button
-            size="lg"
-            onClick={() => {
-              decide(props.item.title, [props.item], "keep");
-            }}
-          >
-            Keep
-          </Button>
-        </Show>
-        <Button
-          size="lg"
-          variant="outline"
-          onClick={() => {
-            decide(props.item.title, [props.item], "ignore");
-          }}
-        >
-          Ignore
-        </Button>
-      </div>
-      <Show
-        when={line()}
-        fallback={<p class="text-muted-foreground">{whyNot()}</p>}
-      >
-        {(text) => (
-          <p class="text-muted-foreground">
-            Keep adds{" "}
-            <code class="text-foreground text-[0.8125rem] wrap-anywhere">
-              {text()}
-            </code>
-          </p>
-        )}
-      </Show>
-    </div>
-  );
-};
-
-const Status = (props: { readonly item: Item }) => {
-  const install = useAtomSet(() => installAtom);
-  return (
     <Switch>
-      <Match when={props.item.state === "listed"}>
-        <Badge variant="secondary">On your list</Badge>
-      </Match>
-      <Match when={props.item.state === "ignored"}>
-        <div class="grid justify-items-start gap-2">
-          <Badge variant="outline">Ignored</Badge>
-          <p class="text-muted-foreground">
-            {props.item.note || "To undo, delete its line in agents.toml."}
-          </p>
+      <Match when={props.item.state === "unlisted"}>
+        <div class="grid gap-2.5">
+          <div class="grid auto-cols-fr grid-flow-col gap-2">
+            <Show when={canKeep(props.item)}>
+              <Button
+                onClick={() => {
+                  decide(props.item.title, [props.item], "keep");
+                }}
+              >
+                Keep
+              </Button>
+            </Show>
+            <Button
+              variant="outline"
+              onClick={() => {
+                decide(props.item.title, [props.item], "ignore");
+              }}
+            >
+              Ignore
+            </Button>
+          </div>
+          <Show when={whyNot()}>
+            {(reason) => <p class="text-muted-foreground">{reason()}</p>}
+          </Show>
         </div>
       </Match>
       <Match when={props.item.state === "missing"}>
-        <div class="grid justify-items-start gap-3">
-          <Badge variant="destructive">Missing here</Badge>
-          <Button
-            size="lg"
-            onClick={() => {
-              install();
-            }}
-          >
-            Install
-          </Button>
-        </div>
+        <Button
+          onClick={() => {
+            install();
+          }}
+        >
+          Install
+        </Button>
       </Match>
     </Switch>
   );
 };
 
+const states: Record<Exclude<ItemState, "unlisted">, string> = {
+  ignored: "Ignored",
+  listed: "On your list",
+  missing: "Missing here",
+};
+
+const host = (url: string) =>
+  url.replace(/^https?:\/\/(?:www\.)?/u, "").replace(/\/.*$/u, "");
+
+/** What the note of an item is about. Apps and tools have none. */
+const noteLabel = ({ kind, state }: Item) => {
+  if (state === "ignored") {
+    return "Reason";
+  }
+  if (kind === "mcp") {
+    return "Runs";
+  }
+  return kind === "npm" && state === "unlisted" ? "Version" : "Source";
+};
+
+const itemFacts = (item: Item): readonly Fact[] => [
+  // The buttons say that it is undecided.
+  ...(item.state === "unlisted"
+    ? []
+    : [{ label: "Status", text: states[item.state] }]),
+  ...(typeof item.keep !== "string" &&
+  (item.state === "listed" || item.state === "missing")
+    ? [{ label: "List", text: item.keep.file }]
+    : []),
+  ...(item.name.toLowerCase() === item.title.toLowerCase()
+    ? []
+    : [{ label: "Package", text: item.name }]),
+  ...(item.note === "" ? [] : [{ label: noteLabel(item), text: item.note }]),
+  ...(item.homepage === null
+    ? []
+    : [{ label: "Website", link: item.homepage, text: host(item.homepage) }]),
+];
+
+const uninstallNote = ({ keep, state }: Item) =>
+  state === "listed" && typeof keep !== "string"
+    ? `Then delete its line in ${keep.file}.`
+    : undefined;
+
+const Rule = () => <hr class="border-border" />;
+
 const ItemDetail = (props: { readonly item: Item }) => (
   <>
     <Show when={props.item.about}>
-      {(about) => <p class="text-base leading-normal">{about()}</p>}
+      {(about) => <p class="leading-relaxed">{about()}</p>}
     </Show>
-    <Show
-      when={props.item.state === "unlisted"}
-      fallback={<Status item={props.item} />}
-    >
-      <Decision item={props.item} />
+    <Actions item={props.item} />
+    <Show when={itemFacts(props.item).length > 0}>
+      <Rule />
+      <Facts facts={itemFacts(props.item)} />
     </Show>
     <Show when={props.item.uninstall}>
       {(command) => (
-        <Block title="Uninstall">
-          <Command text={command()} />
-          <Show when={props.item.state === "listed"}>
-            <p class="text-muted-foreground">
-              Then delete its line from the list.
-            </p>
-          </Show>
-        </Block>
+        <>
+          <Rule />
+          <Task
+            title="Uninstall"
+            command={command()}
+            note={uninstallNote(props.item)}
+          />
+        </>
       )}
     </Show>
   </>
 );
 
-const FileDetail = (props: { readonly file: TrackedFile }) => (
-  <>
-    <p class="text-muted-foreground">
-      Synced to your private repo. Keep passwords out.
-    </p>
-    <Block title="Earlier versions">
-      <Command text={`dot history ${props.file.path}`} />
-    </Block>
-    <Block title="Undo the last change">
-      <Command text={`dot undo ${props.file.path}`} />
-    </Block>
-  </>
-);
-
 const when = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "long",
+  dateStyle: "medium",
   timeStyle: "short",
 });
 
-const subtitle = (entry: Entry) => {
-  switch (entry.type) {
-    case "item": {
-      const { kind, name, note, state, title } = entry.item;
-      return [
-        singular[kind],
-        ...(name === title ? [] : [name]),
-        ...(note !== "" && state !== "ignored" ? [note] : []),
-      ].join(", ");
-    }
-    case "file": {
-      const { changedAt, type } = entry.file;
-      if (type === "absent") {
-        return "Tracked, but not on this machine";
-      }
-      return changedAt === null
-        ? "Tracked folder"
-        : `Last changed ${when.format(changedAt)}`;
-    }
-    case "other": {
-      return "Not installed by Homebrew, so not on any list";
-    }
-    default: {
-      return entry satisfies never;
-    }
-  }
+const FileDetail = (props: { readonly file: TrackedFile }) => (
+  <>
+    <p>Synced to your private repo, so keep passwords out.</p>
+    <Rule />
+    <Task title="Earlier versions" command={`dot history ${props.file.path}`} />
+    <Task
+      title="Undo the last change"
+      command={`dot undo ${props.file.path}`}
+    />
+  </>
+);
+
+const fileKinds: Record<TrackedFile["type"], string> = {
+  absent: "Tracked, but not on this machine",
+  file: "Tracked file",
+  folder: "Tracked folder",
 };
 
-const homepage = (entry: Entry) =>
-  entry.type === "item" ? (entry.item.homepage ?? undefined) : undefined;
+const subtitle = (entry: Entry): JSX.Element => {
+  if (entry.type === "item") {
+    return singular[entry.item.kind];
+  }
+  if (entry.type === "other") {
+    return "App";
+  }
+  const { changedAt, type } = entry.file;
+  return changedAt === null
+    ? fileKinds[type]
+    : `Changed ${when.format(changedAt)}`;
+};
 
 /** Explains one entry in a panel beside the page. */
 export const EntryDetail = () => {
@@ -201,38 +237,45 @@ export const EntryDetail = () => {
         }
       }}
     >
-      <SheetContent class="w-full gap-6 overflow-y-auto p-6 sm:max-w-md">
+      <SheetContent
+        initialFocus="content"
+        class="w-full gap-0 overflow-y-auto outline-none sm:max-w-sm"
+      >
         <Show when={selected()}>
           {(entry) => (
             <>
-              <SheetHeader class="gap-1 p-0 pr-8">
-                <SheetTitle class="text-xl wrap-anywhere">
-                  {entryName(entry())}
-                </SheetTitle>
-                <SheetDescription class="wrap-anywhere">
-                  {subtitle(entry())}
-                </SheetDescription>
-                <Show when={homepage(entry())}>
-                  {(url) => (
-                    <a
-                      class="justify-self-start underline underline-offset-4"
-                      href={url()}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Website
-                    </a>
-                  )}
-                </Show>
+              <SheetHeader class="flex-row items-center gap-3 border-b px-5 py-4 pr-14">
+                <EntryIcon id={entry().id} page={pageOf(entry())} isLarge />
+                <div class="grid min-w-0 gap-0.5">
+                  <SheetTitle class="leading-tight font-semibold wrap-anywhere">
+                    {entryName(entry())}
+                  </SheetTitle>
+                  <SheetDescription class="leading-tight">
+                    {subtitle(entry())}
+                  </SheetDescription>
+                </div>
               </SheetHeader>
-              <Switch>
-                <Match when={ifType(entry(), "item")}>
-                  {(found) => <ItemDetail item={found().item} />}
-                </Match>
-                <Match when={ifType(entry(), "file")}>
-                  {(found) => <FileDetail file={found().file} />}
-                </Match>
-              </Switch>
+              <div class="grid grid-cols-[minmax(0,1fr)] gap-5 p-5">
+                <Switch>
+                  <Match when={ifType(entry(), "item")}>
+                    {(found) => <ItemDetail item={found().item} />}
+                  </Match>
+                  <Match when={ifType(entry(), "file")}>
+                    {(found) => <FileDetail file={found().file} />}
+                  </Match>
+                  <Match when={entry().type === "other"}>
+                    <Facts
+                      facts={[
+                        { label: "Source", text: "App Store or a download" },
+                        {
+                          label: "List",
+                          text: "None, Homebrew can't install it",
+                        },
+                      ]}
+                    />
+                  </Match>
+                </Switch>
+              </div>
             </>
           )}
         </Show>
