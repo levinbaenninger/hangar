@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   assignInBrewfile,
   brewfileHeadings,
+  brewfileLimits,
   brewfileProfiles,
   configHeadings,
   dropFromBrewfile,
@@ -182,5 +183,39 @@ describe("config.toml", () => {
       ["~/.gitconfig", "Git and SSH"],
       ["~/.ssh/config", "Git and SSH"],
     ]);
+  });
+});
+
+describe("what only some machines want", () => {
+  it("comes from the conditions of a line and of the block around it", () => {
+    const conditional = `def profile?(name)
+  File.read("x").include?(name)
+end
+def host?(name) = \`hostname\`.strip == name
+
+brew "jq"
+brew "texlive" unless host?("c-3po") # big
+brew "azure-cli" if profile?("work")
+if OS.mac?
+  cask "someone/tap/hex"
+  cask "teams" if profile?("work")
+end
+unless OS.mac?
+  brew "podman"
+end
+brew "fzf" # if you like it
+`;
+    const limits = brewfileLimits(conditional);
+
+    expect([...limits].map(([entry, { only }]) => [entry, only])).toStrictEqual(
+      [
+        ["brew texlive", "Not on c-3po"],
+        ["brew azure-cli", "Work only"],
+        ["cask hex", "Mac only"],
+        ["cask teams", "Mac only, Work only"],
+        ["brew podman", "Linux only"],
+      ]
+    );
+    expect(limits.get("cask hex")?.name).toBe("someone/tap/hex");
   });
 });

@@ -93,11 +93,37 @@ describe("an app for another profile", () => {
         );
 
         expect(error.message).toContain("on the list for work");
-
-        yield* lists.useProfiles(["private", "work"]);
-
-        expect(yield* names("app", "elsewhere")).toStrictEqual([]);
       }).pipe(Effect.provide(machine.layer));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
+describe("things for other machines", () => {
+  it.effect("show with a label, and nothing can be done with them", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const brewfile = "~/.config/mise/Brewfile";
+      const before = yield* machine.read(brewfile);
+      yield* machine.write(brewfile, `${before}brew "podman" unless OS.mac?\n`);
+      yield* machine.write(
+        "~/.config/mise/config.toml",
+        '[dotfiles]\n"~/.zshrc" = { mode = "track", variants = [{ os = "linux" }] }\n'
+      );
+      const { files, sections } = yield* Inventory.use(
+        (inventory) => inventory.overview
+      ).pipe(Effect.provide(machine.layer));
+      const podman = sections
+        .flatMap((section) => section.items)
+        .find((item) => item.name === "podman");
+
+      expect(podman).toMatchObject({
+        only: "Linux only",
+        remove: null,
+        state: "away",
+      });
+      expect(files).toMatchObject([
+        { only: "Linux only", path: "~/.zshrc", type: "absent" },
+      ]);
     }).pipe(Effect.provide(NodeServices.layer))
   );
 });

@@ -11,6 +11,7 @@ import type {
   Overview,
   Protocol,
   Section,
+  TrackedFile,
 } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
 import { Changes } from "./changes.ts";
@@ -96,11 +97,12 @@ export const show = Effect.gen(function* () {
   const lists = yield* Lists;
   const network = yield* Network;
   const sync = yield* Sync;
-  const [sections, problems, files, machines] = yield* Effect.all(
+  const [sections, problems, files, others, machines] = yield* Effect.all(
     [
       inventory.sections,
       sync.problems,
       lists.trackedFiles,
+      lists.fileLimits,
       Effect.result(network.overview),
     ],
     { concurrency: "unbounded" }
@@ -109,7 +111,7 @@ export const show = Effect.gen(function* () {
     problems.length > 0
       ? problems.map((problem) => paint("red", `  ✗ Files: ${problem}`))
       : [
-          `  ${paint("green", "✓")} ${"Files".padEnd(20)}${files.length} tracked, edits are saved and pushed`,
+          `  ${paint("green", "✓")} ${"Files".padEnd(20)}${files.filter((path) => !others.has(path)).length} tracked, edits are saved and pushed`,
         ];
   const now = yield* Clock.currentTimeMillis;
   yield* Console.log(
@@ -272,6 +274,13 @@ export const listable = [
   "other",
 ] as const;
 
+const fileState = (type: TrackedFile["type"], only: string) => {
+  if (only !== "") {
+    return "away";
+  }
+  return type === "absent" ? "missing" : "listed";
+};
+
 /** One flat list, so programs can filter it without knowing the pages. */
 const toList = ({ files, otherApps, sections }: Overview) => [
   ...sections.flatMap((section) =>
@@ -282,8 +291,9 @@ const toList = ({ files, otherApps, sections }: Overview) => [
         kind,
         name,
         note,
+        only,
         origin,
-        profile: only,
+        profile: wantedBy,
         state,
         title,
       }) => ({
@@ -292,19 +302,21 @@ const toList = ({ files, otherApps, sections }: Overview) => [
         kind,
         name,
         note,
+        only,
         origin,
-        profile: only,
+        profile: wantedBy,
         state,
         title,
       })
     )
   ),
-  ...files.map(({ changedAt, origin, path, type }) => ({
+  ...files.map(({ changedAt, only, origin, path, type }) => ({
     changedAt: changedAt === null ? null : new Date(changedAt).toISOString(),
     kind: "file" as const,
     name: path,
+    only,
     origin,
-    state: type === "absent" ? "missing" : "listed",
+    state: fileState(type, only),
     type,
   })),
   ...otherApps.map(({ cask, isFromStore, name }) => ({

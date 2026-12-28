@@ -29,7 +29,8 @@ export const shortName = (name: string) =>
  * - `unlisted`: installed, on no list, waiting for a decision
  * - `ignored`: installed, and the user said it needs no list
  * - `included`: comes with an app or a plugin, so there is nothing to decide
- * - `elsewhere`: installed, but its list wants it for another profile only
+ * - `elsewhere`: installed, but its list wants it for other machines only
+ * - `away`: not installed, as its list wants it for other machines only
  */
 export const ItemState = Schema.Literals([
   "listed",
@@ -38,7 +39,11 @@ export const ItemState = Schema.Literals([
   "ignored",
   "included",
   "elsewhere",
+  "away",
 ]);
+/** Whether it is on a list, but not for this machine. */
+export const isForOthers = (state: ItemState) =>
+  state === "elsewhere" || state === "away";
 export type ItemState = typeof ItemState.Type;
 
 /** What a machine is used for, such as "work". */
@@ -72,6 +77,8 @@ export const Item = Schema.Struct({
   name: Schema.String,
   /** Where it comes from, its version, or why it is ignored. */
   note: Schema.String,
+  /** Which machines want it, such as "Mac only". Empty when all of them do. */
+  only: Schema.String,
   /** What it belongs with: a repo, a plugin, or a heading of the Brewfile. */
   origin: Schema.String,
   /** The only profile that wants it, or null for every machine. */
@@ -97,6 +104,8 @@ export const TrackedFile = Schema.Struct({
   origin: Schema.String,
   /** When a file last changed. Null for a folder, or when it is not here. */
   changedAt: Schema.NullOr(Schema.Finite),
+  /** Which machines have it, such as "Mac only". Empty when this one does. */
+  only: Schema.String,
   path: Schema.String,
   type: Schema.Literals(["file", "folder", "absent"]),
 });

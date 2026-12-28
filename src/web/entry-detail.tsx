@@ -8,7 +8,7 @@ import type {
   OtherApp,
   TrackedFile,
 } from "../shared/domain.ts";
-import { canHaveProfile } from "../shared/domain.ts";
+import { canHaveProfile, isForOthers } from "../shared/domain.ts";
 import { singular } from "../shared/groups.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -128,6 +128,7 @@ const Actions = (props: { readonly item: Item }) => {
 };
 
 const states: Record<Exclude<ItemState, "unlisted">, string> = {
+  away: "Not for this machine",
   elsewhere: "Not for this machine",
   ignored: "Ignored",
   included: "Needs no list",
@@ -150,13 +151,14 @@ const noteLabel = ({ kind, state }: Item) => {
 };
 
 const isOnList = ({ state }: Item) =>
-  state === "listed" || state === "missing" || state === "elsewhere";
+  state === "listed" || state === "missing" || isForOthers(state);
 
 const itemFacts = (item: Item): readonly Fact[] => [
   // The buttons say that it is undecided.
   ...(item.state === "unlisted"
     ? []
     : [{ label: "Status", text: states[item.state] }]),
+  ...(item.only === "" ? [] : [{ label: "Machines", text: item.only }]),
   ...(typeof item.keep !== "string" && isOnList(item)
     ? [{ label: "List", text: item.keep.file }]
     : []),
@@ -194,7 +196,9 @@ const RemoveButton = (props: { readonly item: Item }) => {
 /** Skills and plugins that are here can be looked into, MCP servers always. */
 const readable = ({ kind, name, state }: Item) =>
   kind === "mcp" ||
-  ((kind === "skill" || kind === "plugin") && state !== "missing")
+  ((kind === "skill" || kind === "plugin") &&
+    state !== "missing" &&
+    state !== "away")
     ? { name, type: kind }
     : undefined;
 
@@ -216,7 +220,14 @@ const ItemDetail = (props: { readonly item: Item }) => (
       </Show>
       <Facts facts={itemFacts(props.item)} />
     </Show>
-    <Show when={canHaveProfile(props.item.kind) && isOnList(props.item)}>
+    <Show
+      when={
+        canHaveProfile(props.item.kind) &&
+        isOnList(props.item) &&
+        // Its condition is another one, which only the Brewfile can change.
+        (props.item.profile !== null || !isForOthers(props.item.state))
+      }
+    >
       <ItemProfile item={props.item} />
     </Show>
     <RemoveButton item={props.item} />
@@ -329,9 +340,9 @@ const subtitle = (entry: Entry): JSX.Element => {
   if (entry.type === "other") {
     return "App";
   }
-  const { changedAt, type } = entry.file;
+  const { changedAt, only, type } = entry.file;
   return changedAt === null
-    ? fileKinds[type]
+    ? only || fileKinds[type]
     : `Changed ${when.format(changedAt)}`;
 };
 

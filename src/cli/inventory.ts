@@ -121,6 +121,9 @@ const removalOf = (
   if (state === "missing") {
     return "unlist";
   }
+  if (state === "away") {
+    return null;
+  }
   // Without a source another app put the skill there, and would put it back.
   const isForeign = kind === "skill" && source === "" && state !== "listed";
   return state === "included" || isForeign ? null : "uninstall";
@@ -130,8 +133,8 @@ const removalOf = (
 interface Known extends Found {
   readonly ignored: Notes;
   readonly hosts: Notes;
-  /** Names that only another profile wants. */
-  readonly elsewhere: ReadonlySet<string>;
+  /** Names that only some machines want. */
+  readonly limited: ReadonlySet<string>;
 }
 
 /** How a name stands in the lists of profiles. Homebrew's go without their tap. */
@@ -142,8 +145,8 @@ const stateOf = (kind: Kind, name: string, known: Known): ItemState => {
   if (name in known.wanted) {
     return name in known.installed ? "listed" : "missing";
   }
-  if (known.elsewhere.has(profileKey(kind, name))) {
-    return "elsewhere";
+  if (known.limited.has(profileKey(kind, name))) {
+    return name in known.installed ? "elsewhere" : "away";
   }
   if (name in known.hosts) {
     return "included";
@@ -536,6 +539,51 @@ export class Inventory extends Context.Service<
         );
       });
 
+      /** Which items of a kind only some machines want, by short name. */
+      const limitsOf = Effect.fnUntraced(function* (kind: Kind) {
+        const type = `${listNames[kind]} `;
+        return new Map(
+          [...(yield* lists.limits)]
+            .filter(([entry]) => entry.startsWith(type))
+            .map(([entry, limit]) => [entry.slice(type.length), limit])
+        );
+      });
+
+      /** What Homebrew knows about things that are not on this machine. */
+      const awayInfo = yield* Effect.gen(function* () {
+        const limits = [...(yield* lists.limits)];
+        const ask = (type: "brew" | "cask") => {
+          // One name of a tap that is not here would make it all fail.
+          const names = limits
+            .filter(([entry]) => entry.startsWith(`${type} `))
+            .map(([, { name }]) => name)
+            .filter((name) => !name.includes("/"));
+          return names.length === 0
+            ? Effect.succeed({ casks: [], formulae: [] })
+            : shell
+                .read(
+                  "brew",
+                  "info",
+                  "--json=v2",
+                  type === "cask" ? "--cask" : "--formula",
+                  ...names
+                )
+                .pipe(
+                  Effect.flatMap(
+                    Schema.decodeEffect(Schema.fromJsonString(BrewInfo))
+                  )
+                );
+        };
+        const [apps, tools] = yield* Effect.all([ask("cask"), ask("brew")], {
+          concurrency: "unbounded",
+        });
+        return { casks: apps.casks, formulae: tools.formulae };
+      }).pipe(
+        // They only miss their descriptions then.
+        Effect.orElseSucceed(() => ({ casks: [], formulae: [] })),
+        Effect.cachedWithTTL("1 hour")
+      );
+
       /** Skills of plugins, without those that are listed on their own too. */
       const bundledSkills = Effect.fnUntraced(function* (
         items: readonly Item[]
@@ -552,6 +600,7 @@ export class Inventory extends Context.Service<
             kind: "skill",
             name: bundledName(one),
             note: `Comes with the plugin ${one.plugin}`,
+            only: "",
             origin: one.plugin,
             profile: null,
             remove: null,
@@ -573,23 +622,26 @@ export class Inventory extends Context.Service<
         const { installed, wanted } = result.success;
         const { hosts, origins } = yield* relations(kind, installed);
         const profiles = yield* profilesOf(kind);
-        const here = yield* lists.profiles;
-        const elsewhere = new Set(
-          [...profiles]
-            .filter(([, profile]) => !here.includes(profile))
-            .map(([name]) => name)
-        );
-        const names = [
+        const limits = yield* limitsOf(kind);
+        const limited = new Set(limits.keys());
+        const here = [
           ...new Set([...Object.keys(wanted), ...Object.keys(installed)]),
+        ];
+        const known = new Set(here.map((name) => profileKey(kind, name)));
+        const names = [
+          ...here,
+          ...[...limits]
+            .filter(([key]) => !known.has(key))
+            .map(([, { name }]) => (kind === "app" ? shortName(name) : name)),
         ].toSorted(byName);
         const items = yield* Effect.forEach(
           names,
           Effect.fnUntraced(function* (name) {
             const state = stateOf(kind, name, {
-              elsewhere,
               hosts,
               ignored,
               installed,
+              limited,
               wanted,
             });
             const source = installed[name] ?? "";
@@ -604,6 +656,7 @@ export class Inventory extends Context.Service<
               kind,
               name,
               note: notes[state] ?? ((wanted[name] ?? "") || source),
+              only: limits.get(profileKey(kind, name))?.only ?? "",
               origin: origins[shortName(name)] ?? "",
               profile: profiles.get(profileKey(kind, name)) ?? null,
               remove: removalOf(kind, state, source),
@@ -685,32 +738,40 @@ export class Inventory extends Context.Service<
 
       const trackedFiles = Effect.gen(function* () {
         const headings = yield* lists.fileHeadings;
+        const limits = yield* lists.fileLimits;
         return yield* Effect.forEach(
           yield* lists.trackedFiles,
           Effect.fnUntraced(function* (name) {
             const origin = headings.get(name) ?? "";
+            const only = limits.get(name) ?? "";
+            const absent: TrackedFile = {
+              changedAt: null,
+              only,
+              origin,
+              path: name,
+              type: "absent",
+            };
+            // A file of that name here has nothing to do with the tracked one.
+            if (only !== "") {
+              return absent;
+            }
             return yield* fs.stat(machine.at(name)).pipe(
               Effect.map((info): TrackedFile => {
                 const changedAt = Option.getOrNull(
                   Option.map(info.mtime, (at) => at.getTime())
                 );
                 return info.type === "File"
-                  ? { changedAt, origin, path: name, type: "file" }
-                  : { changedAt: null, origin, path: name, type: "folder" };
+                  ? { changedAt, only, origin, path: name, type: "file" }
+                  : { ...absent, type: "folder" };
               }),
-              Effect.orElseSucceed((): TrackedFile => ({
-                changedAt: null,
-                origin,
-                path: name,
-                type: "absent",
-              }))
+              Effect.orElseSucceed(() => absent)
             );
           })
         );
       });
 
       const overview = Effect.gen(function* () {
-        const [found, info, files, others, bundled] = yield* Effect.all(
+        const [found, info, files, others, bundled, away] = yield* Effect.all(
           [
             sections,
             brewInfo.pipe(
@@ -719,6 +780,7 @@ export class Inventory extends Context.Service<
             trackedFiles,
             otherApps.pipe(Effect.orElseSucceed(() => [])),
             skills.bundled,
+            awayInfo,
           ],
           { concurrency: "unbounded" }
         );
@@ -733,6 +795,10 @@ export class Inventory extends Context.Service<
             readonly name?: readonly string[];
           }
         >([
+          ...away.casks.map((cask) => [`app ${cask.token}`, cask] as const),
+          ...away.formulae.map(
+            (formula) => [`tool ${formula.full_name}`, formula] as const
+          ),
           ...info.casks.map((cask) => [`app ${cask.token}`, cask] as const),
           ...info.formulae.map(
             (formula) => [`tool ${formula.full_name}`, formula] as const

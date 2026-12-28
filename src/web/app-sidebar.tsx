@@ -25,6 +25,7 @@ import {
   connectionAtom,
   groupsAtom,
   installedPages,
+  isAway,
   networkAtom,
   overviewAtom,
   pageEntriesAtom,
@@ -70,7 +71,12 @@ const NavItem = (props: {
 
 const ListItem = (props: { readonly page: Page }) => {
   const entries = useAtomValue(() => pageEntriesAtom(props.page));
-  return <NavItem page={props.page} badge={entries().length} />;
+  return (
+    <NavItem
+      page={props.page}
+      badge={entries().filter((entry) => !isAway(entry)).length}
+    />
+  );
 };
 
 /** The machine, with a dot that says whether edits to files are safe. */

@@ -3,7 +3,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { AsyncResult, Atom, AtomRpc } from "effect/reactivity";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
-import { itemId, kindTitles } from "../shared/domain.ts";
+import { isForOthers, itemId, kindTitles } from "../shared/domain.ts";
 import type {
   Item,
   ItemState,
@@ -160,8 +160,9 @@ const toEntries = (
     section.items.map((item): Entry => {
       const id = itemId(item);
       // Only a kept item gets a profile, so that decision is old news.
-      const state =
-        item.state === "elsewhere" ? item.state : (decisions[id] ?? item.state);
+      const state = isForOthers(item.state)
+        ? item.state
+        : (decisions[id] ?? item.state);
       return { id, item: { ...item, state }, type: "item" };
     })
   ),
@@ -242,6 +243,12 @@ export const pagePaths: Record<Page, string> = {
 
 /** The lists of what is on this machine. */
 export const installedPages: readonly Page[] = pages.slice(3);
+
+/** Whether an entry is only there to say that other machines have it. */
+export const isAway = (entry: Entry) =>
+  entry.type === "item"
+    ? entry.item.state === "away"
+    : entry.type === "file" && entry.file.only !== "";
 
 /** The page that lists an entry. */
 export const pageOf = (entry: Entry): Page => {

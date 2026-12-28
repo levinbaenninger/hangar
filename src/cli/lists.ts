@@ -1,7 +1,12 @@
 import { Context, Effect, FileSystem, Layer, Schema, Semaphore } from "effect";
 import { parse } from "smol-toml";
 
-import { ListLine, Protocol, shortName } from "../shared/domain.ts";
+import {
+  ListLine,
+  Protocol,
+  profileTitle,
+  shortName,
+} from "../shared/domain.ts";
 import type { Kind } from "../shared/domain.ts";
 import { Machine } from "./machine.ts";
 import { Unreadable } from "./shell.ts";
@@ -35,7 +40,12 @@ const ConfigToml = Schema.Struct({
   dotfiles: Schema.Record(
     Schema.String,
     Schema.Union([
-      Schema.Struct({ mode: Schema.optionalKey(Schema.String) }),
+      Schema.Struct({
+        mode: Schema.optionalKey(Schema.String),
+        variants: Schema.optionalKey(
+          Schema.Array(Schema.Struct({ os: Schema.optionalKey(Schema.String) }))
+        ),
+      }),
       Schema.String,
     ])
   ).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
@@ -134,6 +144,62 @@ export const brewfileProfiles = (text: string) =>
         : [];
     })
   );
+
+/** The conditions the Brewfile uses, and what they say about a machine. */
+const conditions: readonly (readonly [RegExp, (name: string) => string])[] = [
+  [/(?<!unless )OS\.mac\?/u, () => "Mac only"],
+  [/unless OS\.mac\?|OS\.linux\?/u, () => "Linux only"],
+  [/unless host\?\("(?<name>[^"]*)"\)/u, (name) => `Not on ${name}`],
+  [/(?<!unless )host\?\("(?<name>[^"]*)"\)/u, (name) => `Only on ${name}`],
+  [profileCall, (name) => `${profileTitle(name)} only`],
+];
+const describeCondition = (condition: string) =>
+  conditions
+    .flatMap(([pattern, describe]) => {
+      const found = pattern.exec(condition);
+      const { name, profile } = found?.groups ?? {};
+      return found ? [describe(name ?? profile ?? "")] : [];
+    })
+    .join(", ") || "Not for every machine";
+
+/** Something only some machines want. */
+export interface Limit {
+  /** With its tap, as Homebrew wants to hear it. */
+  readonly name: string;
+  /** Which machines, such as "Mac only". */
+  readonly only: string;
+}
+
+/** `cask zoom` -> "Mac only", for each line that is not for every machine. */
+export const brewfileLimits = (text: string) => {
+  const limits = new Map<string, Limit>();
+  const blocks: string[] = [];
+  for (const line of text.split("\n").map((one) => one.trim())) {
+    if (/^(?:if|unless)\s/u.test(line)) {
+      blocks.push(line);
+    } else if (/^def [^=]+$/u.test(line)) {
+      blocks.push("");
+    } else if (line === "end") {
+      blocks.pop();
+    }
+    const entry = brewfileEntry.exec(line);
+    const { name = "", type = "" } = entry?.groups ?? {};
+    const rest = line.slice(entry?.[0].length ?? 0).replace(/\s+#.*$/u, "");
+    const condition = [...blocks, rest].join(" ");
+    if (entry && /\b(?:if|unless)\s/u.test(condition)) {
+      limits.set(`${type} ${shortName(name)}`, {
+        name,
+        only: describeCondition(condition),
+      });
+    }
+  }
+  return limits;
+};
+
+const systems: Readonly<Record<string, string>> = {
+  linux: "Linux",
+  macos: "Mac",
+};
 
 /** What the Brewfile needs for a line that ends with `if profile?("work")`. */
 const profileMethod = `# A line that ends with \`if profile?("work")\` is only for machines with that
@@ -345,6 +411,10 @@ export class Lists extends Context.Service<
       ReadonlyMap<string, string>,
       Unreadable
     >;
+    /** `cask zoom` or `npm t3` -> which machines want it, unless all do. */
+    readonly limits: Effect.Effect<ReadonlyMap<string, Limit>, Unreadable>;
+    /** Path -> which machines have it, for files this one does not get. */
+    readonly fileLimits: Effect.Effect<ReadonlyMap<string, string>, Unreadable>;
     /** What this machine is used for. It stays on this machine. */
     readonly profiles: Effect.Effect<readonly string[]>;
     readonly useProfiles: (
@@ -452,6 +522,36 @@ export class Lists extends Context.Service<
         }
         return found;
       });
+
+      const limits = Effect.gen(function* () {
+        const found = brewfileLimits(yield* text("Brewfile"));
+        for (const [entry, profile] of yield* itemProfiles) {
+          const name = entry.slice(entry.indexOf(" ") + 1);
+          if (!found.has(entry)) {
+            found.set(entry, { name, only: `${profileTitle(profile)} only` });
+          }
+        }
+        return found;
+      });
+
+      const config = load("config.toml", ConfigToml);
+      const fileLimits = config.pipe(
+        Effect.map(({ dotfiles }) => {
+          const system = machine.isMac ? "macos" : "linux";
+          return new Map(
+            Object.entries(dotfiles).flatMap(([path, entry]) => {
+              const all =
+                typeof entry === "object"
+                  ? (entry.variants ?? []).flatMap(({ os }) => os ?? [])
+                  : [];
+              const names = all.map((os) => systems[os] ?? os).join(", ");
+              return all.length === 0 || all.includes(system)
+                ? []
+                : [[path, `${names} only`] as const];
+            })
+          );
+        })
+      );
 
       const edit = (
         name: string,
@@ -604,18 +704,20 @@ export class Lists extends Context.Service<
         assign,
         brewfile: file("Brewfile"),
         drop,
+        fileLimits,
         fileHeadings: text("config.toml").pipe(Effect.map(configHeadings)),
         headings: text("Brewfile").pipe(Effect.map(brewfileHeadings)),
         itemProfiles,
+        limits,
         mcp,
         mcpFiles: withProfiles("agents/mcp.toml").pipe(
           Effect.map((all) => all.map(({ name }) => `~/.config/mise/${name}`))
         ),
         profiles,
         shares: load("shares.toml", SharesToml),
-        trackedFiles: load("config.toml", ConfigToml).pipe(
-          Effect.map((config) =>
-            Object.entries(config.dotfiles)
+        trackedFiles: config.pipe(
+          Effect.map(({ dotfiles }) =>
+            Object.entries(dotfiles)
               .filter(
                 ([, entry]) =>
                   typeof entry === "object" && entry.mode === "track"

@@ -16,6 +16,7 @@ const item = (
   name,
   note: "",
   origin: "",
+  only: "",
   profile: null,
   remove: null,
   state,

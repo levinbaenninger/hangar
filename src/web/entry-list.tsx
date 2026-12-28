@@ -4,7 +4,7 @@ import { For, Show, createMemo } from "solid-js";
 import { toBlocks } from "../shared/browse.ts";
 import type { Block, Row as Searchable } from "../shared/browse.ts";
 import type { ItemState, TrackedFile } from "../shared/domain.ts";
-import { profileTitle } from "../shared/domain.ts";
+import { isForOthers, profileTitle } from "../shared/domain.ts";
 import { firstSentence } from "../shared/groups.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
@@ -17,6 +17,7 @@ import { movePlan, removePlan, useStart } from "./plans.ts";
 import {
   entryName,
   ifType,
+  isAway,
   pageEntriesAtom,
   pageOf,
   pageTitles,
@@ -30,8 +31,11 @@ const marks: Partial<Record<ItemState, string>> = {
   unlisted: "Undecided",
 };
 
+const notHere = "Not for this machine";
+
 const itemChips: Record<ItemState, string> = {
-  elsewhere: "Not for this machine",
+  away: notHere,
+  elsewhere: notHere,
   ignored: "Ignored",
   included: "Included",
   listed: "On your list",
@@ -53,6 +57,9 @@ const about = (entry: Entry) => {
   }
   if (entry.type === "file") {
     const { changedAt, type } = entry.file;
+    if (isAway(entry)) {
+      return "";
+    }
     const kind = type === "folder" ? "Folder" : "Not on this machine";
     return changedAt === null ? kind : date.format(changedAt);
   }
@@ -83,7 +90,7 @@ const chipOf = (entry: Entry) => {
         : itemChips[state];
     }
     case "file": {
-      return fileChips[entry.file.type];
+      return isAway(entry) ? notHere : fileChips[entry.file.type];
     }
     case "other": {
       return appChip(entry);
@@ -98,12 +105,12 @@ const chipOrder = [
   itemChips.unlisted,
   itemChips.missing,
   itemChips.listed,
-  itemChips.elsewhere,
   itemChips.ignored,
   itemChips.included,
   fileChips.file,
   fileChips.folder,
   fileChips.absent,
+  notHere,
   movable,
   "Move in a terminal",
   "Can't move",
@@ -152,7 +159,7 @@ const toRow = (entry: Entry): EntryRow => ({
   title: entryName(entry),
   words:
     entry.type === "item"
-      ? `${entry.item.name} ${entry.item.about} ${entry.item.note} ${entry.item.profile ?? ""}`
+      ? `${entry.item.name} ${entry.item.about} ${entry.item.note} ${entry.item.only}`
       : about(entry),
 });
 
@@ -177,7 +184,16 @@ const Row = (props: { readonly entry: Entry }) => {
     const item = ifType(props.entry, "item")?.item;
     return item && marks[item.state];
   };
-  const profile = () => ifType(props.entry, "item")?.item.profile;
+  /** Which machines it is for, where this is not already plain. */
+  const only = () => {
+    if (props.entry.type === "file") {
+      return props.entry.file.only;
+    }
+    const item = ifType(props.entry, "item")?.item;
+    return item && (isForOthers(item.state) || item.profile !== null)
+      ? item.only
+      : "";
+  };
   return (
     <li>
       <Item
@@ -191,9 +207,16 @@ const Row = (props: { readonly entry: Entry }) => {
           panel.show(props.entry.id);
         }}
       >
-        <EntryIcon id={props.entry.id} page={pageOf(props.entry)} />
+        <span class={isAway(props.entry) ? "opacity-50 grayscale" : ""}>
+          <EntryIcon id={props.entry.id} page={pageOf(props.entry)} />
+        </span>
         <ItemContent class="min-w-0 sm:flex-row sm:items-baseline sm:gap-2.5!">
-          <span class="truncate font-medium sm:shrink-0">
+          <span
+            class={[
+              "truncate sm:shrink-0",
+              isAway(props.entry) ? "text-muted-foreground" : "font-medium",
+            ]}
+          >
             {entryName(props.entry)}
           </span>
           <Show when={about(props.entry)}>
@@ -202,8 +225,8 @@ const Row = (props: { readonly entry: Entry }) => {
             )}
           </Show>
         </ItemContent>
-        <Show when={profile()}>
-          {(name) => <Badge variant="secondary">{profileTitle(name())}</Badge>}
+        <Show when={only()}>
+          {(text) => <Badge variant="secondary">{text()}</Badge>}
         </Show>
         <Show when={mark()}>
           {(text) => (
