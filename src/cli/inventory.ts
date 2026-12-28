@@ -659,13 +659,17 @@ export class Inventory extends Context.Service<
               );
             }
             const fact = facts.get(`${item.kind} ${item.name}`);
+            const isGone = item.kind === "app" && gone.has(item.name);
             return Effect.succeed<Item>({
               ...item,
-              about:
-                item.kind === "app" && gone.has(item.name)
-                  ? "The app was deleted, but Homebrew still lists it. Uninstall it to clean up"
-                  : (fact?.desc ?? ""),
+              about: isGone
+                ? "The app was deleted, but Homebrew still lists it"
+                : (fact?.desc ?? ""),
               homepage: fact?.homepage ?? null,
+              keep:
+                isGone && item.state === "unlisted"
+                  ? "There is no app left to keep. The command below makes Homebrew forget it."
+                  : item.keep,
               title: fact?.name?.[0] ?? item.name,
             });
           }).pipe(Effect.map((items): Section => ({ ...one, items })))

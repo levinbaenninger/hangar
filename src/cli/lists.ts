@@ -82,11 +82,22 @@ export const insertIntoTable = (text: string, table: string, entry: string) => {
   return lines.join("\n");
 };
 
-/** Takes out the last line that is exactly this one. Undefined when there is none. */
-export const removeLine = (text: string, line: string) => {
+/**
+ * Takes out the last line that is exactly this one, in one table or in the
+ * whole file. Undefined when there is none.
+ */
+export const removeLine = (text: string, line: string, table?: string) => {
   const lines = text.split("\n");
-  const at = lines.lastIndexOf(line);
-  return at === -1 ? undefined : lines.toSpliced(at, 1).join("\n");
+  const start = table === undefined ? 0 : lines.indexOf(`[${table}]`) + 1;
+  if (table !== undefined && start === 0) {
+    return;
+  }
+  const next = lines.findIndex(
+    (other, index) => index >= start && other.startsWith("[")
+  );
+  const end = table === undefined || next === -1 ? lines.length : next;
+  const at = lines.slice(start, end).lastIndexOf(line);
+  return at === -1 ? undefined : lines.toSpliced(start + at, 1).join("\n");
 };
 
 const unreadable = (name: string) => (error: { readonly message: string }) =>
@@ -188,11 +199,12 @@ export class Lists extends Context.Service<
 
       const undo = Effect.fn("Lists.undo")((entry: ListLine) =>
         edit(entry.file, (content) => {
-          const line =
+          const parts =
             entry.file === "Brewfile"
-              ? entry.line
-              : (tableOf.exec(entry.line)?.groups?.entry ?? entry.line);
-          const next = removeLine(content, line);
+              ? undefined
+              : tableOf.exec(entry.line)?.groups;
+          const line = parts?.entry ?? entry.line;
+          const next = removeLine(content, line, parts?.table);
           return next === undefined
             ? Effect.fail(
                 new Unreadable({

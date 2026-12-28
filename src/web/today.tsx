@@ -302,7 +302,7 @@ export const TodayPage = () => {
       <Show when={groups().length > 0}>
         <Part
           title="Installed, but not on your list"
-          about={`Keep what you want on a new machine, ignore the rest. ${waiting()} items in ${groups().length} decisions.`}
+          about={`Keep what you want on a new machine, ignore the rest. ${waiting()} items in ${groups().length} decisions. On a selected name, K keeps, I ignores and the arrow keys move.`}
         >
           <ul class="grid grid-cols-[minmax(0,1fr)]">
             <For each={groups()} keyed={(group) => group.id}>

@@ -75,6 +75,10 @@ const aboutOf = (
   if (isOldVersion && listed.has(name)) {
     return `${name} is on your list already`;
   }
+  const kept = items.filter((item) => typeof item.keep !== "string").length;
+  if (items.length > 2 && kept > 0 && kept < items.length) {
+    return `Keep lists the ${kept} that dot can install and ignores the other ${items.length - kept}`;
+  }
   return firstSentence(items.find((item) => item.about !== "")?.about ?? "");
 };
 

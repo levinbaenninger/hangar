@@ -512,9 +512,11 @@ export class Network extends Context.Service<
           (entry) => entry.port === port
         );
         const onList = (yield* lists.shares)[name]?.[port];
-        if (!current && !isProtocol(onList)) {
+        if (!isProtocol(onList)) {
           return yield* new DotError({
-            message: `Port ${port} is not shared.`,
+            message: current
+              ? `Port ${port} was not shared by dot. If nothing needs it, run: tailscale serve --${current.protocol}=${port} off`
+              : `Port ${port} is not shared.`,
           });
         }
         if (current) {
@@ -525,9 +527,7 @@ export class Network extends Context.Service<
             "off"
           );
         }
-        if (isProtocol(onList)) {
-          yield* lists.undo(shareLine(name, port, onList));
-        }
+        yield* lists.undo(shareLine(name, port, onList));
       });
 
       return Network.of({ expiring, missing, overview, share, stopSharing });

@@ -75,6 +75,35 @@ describe("sharing a port", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
+  it.effect("does not stop a share that something else made", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const error = yield* Network.use((network) =>
+        network.stopSharing(443)
+      ).pipe(Effect.provide(machine.layer), Effect.flip);
+
+      expect(error.message).toContain("was not shared by dot");
+      expect(yield* Ref.get(machine.ran)).toStrictEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("leaves the same port of another machine on the list", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* machine.write(
+        shares,
+        '[mac]\n5173 = "http"\n\n[server]\n5173 = "http"\n'
+      );
+      yield* Network.use((network) => network.stopSharing(5173)).pipe(
+        Effect.provide(machine.layer)
+      );
+
+      expect(yield* machine.read(shares)).toBe(
+        '[mac]\n\n[server]\n5173 = "http"\n'
+      );
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   it.effect("does not share what is reachable already", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine;

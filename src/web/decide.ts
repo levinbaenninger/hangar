@@ -109,7 +109,11 @@ export const useDecide = () => {
         takeBack(changed, lines);
         return;
       }
-      toast(`${title} ${choice === "keep" ? "kept" : "ignored"}`, {
+      const isMixed = kept.length > 0 && ignored.length > 0;
+      const outcome = isMixed
+        ? `: ${kept.length} kept, ${ignored.length} ignored`
+        : ` ${choice === "keep" ? "kept" : "ignored"}`;
+      toast(`${title}${outcome}`, {
         action: {
           label: "Undo",
           onAction: () => {
