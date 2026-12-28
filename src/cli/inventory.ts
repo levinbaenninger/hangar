@@ -108,7 +108,8 @@ const removalOf = (
     return "unlist";
   }
   // Without a source another app put the skill there, and would put it back.
-  const isForeign = kind === "skill" && source === "";
+  const isForeign =
+    kind === "skill" && source === "" && state !== "listed";
   return state === "included" || isForeign ? null : "uninstall";
 };
 
