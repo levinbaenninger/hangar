@@ -144,8 +144,11 @@ export class Changes extends Context.Service<
         // Some commands say they worked without doing anything, so look again.
         const left = yield* inventory.present(kind);
         const gone = items.filter(({ name }) => !left.has(name));
-        for (const { name } of gone) {
-          yield* lists.drop(kind, name);
+        for (const { name, state } of gone) {
+          // Otherwise a line with this name is there for another machine.
+          if (state === "listed" || state === "missing") {
+            yield* lists.drop(kind, name);
+          }
         }
         yield* forgetIgnored(gone);
         return items.filter(({ name }) => left.has(name));

@@ -60,6 +60,23 @@ describe("uninstalling", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
+  it.effect("leaves a line alone that is meant for another machine", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      const other = `${yield* machine.read(list)}cask "figma" if OS.linux?\n`;
+      yield* machine.write(list, other);
+      const error = yield* remove({ kind: "app", name: "figma" }).pipe(
+        Effect.provide(machine.layer)
+      );
+
+      expect(error).toBe("");
+      expect(yield* Ref.get(machine.ran)).toStrictEqual([
+        "brew uninstall --cask figma",
+      ]);
+      expect(yield* machine.read(list)).toBe(other);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   it.effect("only changes the list when nothing is installed", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine;
