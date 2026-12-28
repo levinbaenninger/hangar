@@ -45,4 +45,20 @@ describe("running programs", () => {
       expect(output).toBe("/run/WSL/1_interop\n");
     }).pipe(Effect.provide(layer))
   );
+
+  it.effect("hides what T3 Code sets for its own sessions", () =>
+    Effect.gen(function* () {
+      process.env.CLAUDE_CODE_PLUGIN_DIRS = "/plugin";
+      const output = yield* Shell.use((shell) => shell.read("env"));
+
+      expect(output).not.toContain("CLAUDE_CODE_PLUGIN_DIRS");
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          delete process.env.CLAUDE_CODE_PLUGIN_DIRS;
+        })
+      ),
+      Effect.provide(layer)
+    )
+  );
 });

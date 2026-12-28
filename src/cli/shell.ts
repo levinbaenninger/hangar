@@ -56,6 +56,8 @@ export class Shell extends Context.Service<
 
       const options = {
         env: {
+          // T3 Code sets this for its sessions, and t3-pstack's installer objects.
+          CLAUDE_CODE_PLUGIN_DIRS: undefined,
           DO_NOT_TRACK: "1",
           HOMEBREW_NO_AUTO_UPDATE: "1",
           HOMEBREW_NO_ENV_HINTS: "1",
