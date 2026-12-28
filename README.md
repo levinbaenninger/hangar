@@ -6,6 +6,8 @@ Shows what is on this machine, and what should be. `dot` prints an overview, `do
 
 The lists it reads are in `~/.config/mise`; the README there explains the workflow. This repo holds only the tool.
 
+A list can have one beside it for a profile: `agents.work.toml` and `agents/mcp.work.toml` count only where `dot profile` says work, and there `dot apply` has mise read `config.work.toml` too.
+
 ## Work on it
 
 ```sh

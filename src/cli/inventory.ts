@@ -103,6 +103,16 @@ const serverNotes = (
     servers.map(([name, server]) => [name, describeServer(server)])
   );
 
+/** How the lists of profiles name the things of each kind. */
+const listNames: Record<Kind, string> = {
+  app: "cask",
+  mcp: "mcp",
+  npm: "npm",
+  plugin: "plugin",
+  skill: "skill",
+  tool: "brew",
+};
+
 const removalOf = (
   kind: Kind,
   state: ItemState,
@@ -124,11 +134,15 @@ interface Known extends Found {
   readonly elsewhere: ReadonlySet<string>;
 }
 
-const stateOf = (name: string, known: Known): ItemState => {
+/** How a name stands in the lists of profiles. Homebrew's go without their tap. */
+const profileKey = (kind: Kind, name: string) =>
+  canHaveProfile(kind) ? shortName(name) : name;
+
+const stateOf = (kind: Kind, name: string, known: Known): ItemState => {
   if (name in known.wanted) {
     return name in known.installed ? "listed" : "missing";
   }
-  if (known.elsewhere.has(shortName(name))) {
+  if (known.elsewhere.has(profileKey(kind, name))) {
     return "elsewhere";
   }
   if (name in known.hosts) {
@@ -514,10 +528,7 @@ export class Inventory extends Context.Service<
 
       /** Which items of a kind only one profile wants: name -> profile. */
       const profilesOf = Effect.fnUntraced(function* (kind: Kind) {
-        if (!canHaveProfile(kind)) {
-          return new Map<string, string>();
-        }
-        const type = kind === "app" ? "cask " : "brew ";
+        const type = `${listNames[kind]} `;
         return new Map(
           [...(yield* lists.itemProfiles)]
             .filter(([entry]) => entry.startsWith(type))
@@ -574,7 +585,7 @@ export class Inventory extends Context.Service<
         const items = yield* Effect.forEach(
           names,
           Effect.fnUntraced(function* (name) {
-            const state = stateOf(name, {
+            const state = stateOf(kind, name, {
               elsewhere,
               hosts,
               ignored,
@@ -594,7 +605,7 @@ export class Inventory extends Context.Service<
               name,
               note: notes[state] ?? ((wanted[name] ?? "") || source),
               origin: origins[shortName(name)] ?? "",
-              profile: profiles.get(shortName(name)) ?? null,
+              profile: profiles.get(profileKey(kind, name)) ?? null,
               remove: removalOf(kind, state, source),
               state,
               title: name,
@@ -787,7 +798,9 @@ export class Inventory extends Context.Service<
             message: `${name} is no longer waiting for a decision.`,
           });
         }
-        const profile = (yield* profilesOf(target.kind)).get(shortName(name));
+        const profile = (yield* profilesOf(target.kind)).get(
+          profileKey(target.kind, name)
+        );
         if (profile !== undefined) {
           return yield* new DotError({
             message: `${name} is on the list for ${profile} already.`,

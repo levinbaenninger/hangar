@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { stringify } from "smol-toml";
 
 import { makeReadData } from "./data.ts";
+import { Lists } from "./lists.ts";
 
 const secretName =
   /key|token|secret|passw|pwd|auth|credential|cookie|session|bearer/iu;
@@ -62,6 +63,7 @@ const Servers = Schema.optionalKey(
 
 /** Every file an MCP server can be set up in, with what it says there. */
 export const makeDefinitions = Effect.gen(function* () {
+  const lists = yield* Lists;
   const readData = yield* makeReadData;
   const toml = (path: string) =>
     readData(path, Schema.Struct({ mcp_servers: Servers }), {}).pipe(
@@ -85,7 +87,7 @@ export const makeDefinitions = Effect.gen(function* () {
   /** Path -> the part of that file about this server. */
   return Effect.fnUntraced(function* (name: string) {
     const files = yield* Effect.all([
-      toml("~/.config/mise/agents/mcp.toml"),
+      ...(yield* lists.mcpFiles).map(toml),
       json("~/.claude.json"),
       toml("~/.codex/config.toml"),
     ]);

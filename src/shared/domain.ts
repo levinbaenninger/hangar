@@ -50,7 +50,7 @@ export const Profile = Schema.String.pipe(
 export const profileTitle = (profile: string) =>
   `${profile.slice(0, 1).toUpperCase()}${profile.slice(1)}`;
 
-/** Apps and tools can belong to one profile. The other lists have no such mark. */
+/** Whether `dot assign` can say which profile it is for. The others need a file such as agents.work.toml. */
 export const canHaveProfile = (kind: Kind) => kind === "app" || kind === "tool";
 
 /** One line in one of the lists. Adding and undoing both work on these. */

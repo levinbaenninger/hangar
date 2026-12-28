@@ -157,6 +157,61 @@ describe("deciding", () => {
   );
 });
 
+describe("lists for one profile", () => {
+  const wanted = Effect.fnUntraced(function* (profile: string) {
+    const machine = yield* makeMachine;
+    yield* machine.write("~/.config/dotfiles/profiles", `${profile}\n`);
+    yield* machine.write("~/.config/mise/agents.work.toml", '[npm]\nt3 = ""\n');
+    yield* machine.write(
+      "~/.config/mise/agents/mcp.work.toml",
+      '[mcp_servers.paper]\ncommand = "paper"\n'
+    );
+    const items = yield* Inventory.use((inventory) => inventory.sections).pipe(
+      Effect.provide(machine.layer),
+      Effect.map((sections) => sections.flatMap((section) => section.items))
+    );
+    const about = (name: string) => {
+      const item = items.find((one) => one.name === name);
+      return [item?.state, item?.profile];
+    };
+    return { about, machine };
+  });
+
+  it.effect("count on a machine with that profile", () =>
+    Effect.gen(function* () {
+      const { about, machine } = yield* wanted("work");
+      yield* Setup.use((setup) => Stream.runDrain(setup.events)).pipe(
+        Effect.provide(machine.layer)
+      );
+
+      expect(about("t3")).toStrictEqual(["listed", "work"]);
+      // Codex does not have it yet.
+      expect(about("paper")).toStrictEqual(["missing", "work"]);
+      expect(about("mdn")).toStrictEqual(["missing", null]);
+      expect(yield* Ref.get(machine.ran)).toContain(
+        "mise -E work dot apply --yes"
+      );
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect(
+    "are for elsewhere on another machine, and can be edited there",
+    () =>
+      Effect.gen(function* () {
+        const { about, machine } = yield* wanted("private");
+        yield* Lists.use((lists) => lists.drop("npm", "t3")).pipe(
+          Effect.provide(machine.layer)
+        );
+
+        expect(about("t3")).toStrictEqual(["elsewhere", "work"]);
+        expect(about("paper")).toStrictEqual(["elsewhere", "work"]);
+        expect(yield* machine.read("~/.config/mise/agents.work.toml")).toBe(
+          "[npm]\n"
+        );
+      }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
 describe("installing", () => {
   it.effect("runs only what is needed and reports a step that failed", () =>
     Effect.gen(function* () {

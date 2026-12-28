@@ -73,7 +73,15 @@ export class Setup extends Context.Service<
       );
 
       const apply = Effect.fn("Setup.apply")(function* (run: Run) {
-        yield* run("mise", "dot", "apply", "--yes");
+        // mise reads config.work.toml too on a machine for work.
+        const profiles = yield* lists.profiles;
+        yield* run(
+          "mise",
+          ...(profiles.length > 0 ? ["-E", profiles.join(",")] : []),
+          "dot",
+          "apply",
+          "--yes"
+        );
         if (
           (yield* missing("tool")).length > 0 ||
           (yield* missing("app")).length > 0
@@ -92,6 +100,11 @@ export class Setup extends Context.Service<
             "-c",
             "curl -fsSL https://claude.ai/install.sh | bash"
           );
+        }
+
+        // On a Mac it is an app from the Brewfile.
+        if (!machine.isMac && Option.isNone(yield* shell.which("codex"))) {
+          yield* run("vp", "add", "-g", "@openai/codex");
         }
 
         const agents = yield* lists.agents;

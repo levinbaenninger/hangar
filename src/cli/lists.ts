@@ -279,6 +279,29 @@ const toml = <S extends Schema.Constraint>(
     )
   );
 
+/** agents.toml has agents.work.toml beside it, only for machines with that profile. */
+const profileFiles = {
+  "agents.toml": { folder: "", pattern: /^agents\.(?<profile>[\w-]+)\.toml$/u },
+  "agents/mcp.toml": {
+    folder: "agents/",
+    pattern: /^mcp\.(?<profile>[\w-]+)\.toml$/u,
+  },
+} as const;
+type ProfileFile = keyof typeof profileFiles;
+
+/** The kind of the things each table of agents.toml lists. */
+const tableKinds = [
+  ["claude-plugins", "plugin"],
+  ["codex-skills", "skill"],
+  ["npm", "npm"],
+  ["skills", "skill"],
+] as const;
+
+const merged = <A>(
+  all: readonly Readonly<Record<string, A>>[]
+): Readonly<Record<string, A>> =>
+  Object.fromEntries(all.flatMap((one) => Object.entries(one)));
+
 const sharesHeader = `# Ports that other machines may open through Tailscale, by machine.
 # \`dot share PORT\` adds one, \`dot apply\` brings them back.
 `;
@@ -288,7 +311,8 @@ export class Lists extends Context.Service<
   Lists,
   {
     readonly brewfile: string;
-    readonly mcpFile: string;
+    /** Every file with MCP servers, also those for other profiles. */
+    readonly mcpFiles: Effect.Effect<readonly string[]>;
     readonly agents: Effect.Effect<typeof AgentsToml.Type, Unreadable>;
     readonly mcp: Effect.Effect<
       Readonly<Record<string, McpServer>>,
@@ -316,7 +340,7 @@ export class Lists extends Context.Service<
       name: string,
       profile: string | null
     ) => Effect.Effect<void, Unreadable>;
-    /** `cask zoom` -> the only profile that wants it. */
+    /** `cask zoom` or `npm t3` -> the only profile that wants it. */
     readonly itemProfiles: Effect.Effect<
       ReadonlyMap<string, string>,
       Unreadable
@@ -354,8 +378,83 @@ export class Lists extends Context.Service<
           Effect.flatMap((content) => toml(name, content, schema))
         );
 
+      /** A list, and the ones beside it that are for one profile. */
+      const withProfiles = Effect.fnUntraced(function* (name: ProfileFile) {
+        const { folder, pattern } = profileFiles[name];
+        const names = yield* fs
+          .readDirectory(file(folder))
+          .pipe(Effect.orElseSucceed((): string[] => []));
+        const others = names.toSorted().flatMap((one) => {
+          const profile = pattern.exec(one)?.groups?.profile;
+          // mise keeps *.local.toml on one machine, so it is no profile.
+          return profile === undefined || profile === "local"
+            ? []
+            : [{ name: `${folder}${one}`, profile }];
+        });
+        return [{ name, profile: null }, ...others];
+      });
+
+      const profileFile = machine.at("~/.config/dotfiles/profiles");
+      // Without the file nobody has said yet what this machine is for.
+      const profiles = fs.readFileString(profileFile).pipe(
+        Effect.map((content) => content.split(/\s+/u).filter(Boolean)),
+        Effect.orElseSucceed((): string[] => [])
+      );
+
+      /** What a list says for this machine, one entry per file. */
+      const loadHere = Effect.fnUntraced(function* <
+        S extends Schema.Constraint,
+      >(name: ProfileFile, schema: S) {
+        const here = yield* profiles;
+        const files = yield* withProfiles(name);
+        return yield* Effect.forEach(
+          files.filter(
+            ({ profile }) => profile === null || here.includes(profile)
+          ),
+          (one) => load(one.name, schema)
+        );
+      });
+
+      const agents = loadHere("agents.toml", AgentsToml).pipe(
+        Effect.map((all): typeof AgentsToml.Type => ({
+          "claude-plugins": merged(all.map((one) => one["claude-plugins"])),
+          "codex-skills": merged(all.map((one) => one["codex-skills"])),
+          ignore: merged(all.map((one) => one.ignore)),
+          npm: merged(all.map((one) => one.npm)),
+          skills: merged(all.map((one) => one.skills)),
+        }))
+      );
+      const mcp = loadHere("agents/mcp.toml", McpToml).pipe(
+        Effect.map((all) => merged(all.map((one) => one.mcp_servers)))
+      );
+
+      const itemProfiles = Effect.gen(function* () {
+        const found = brewfileProfiles(yield* text("Brewfile"));
+        for (const { name, profile } of yield* withProfiles("agents.toml")) {
+          if (profile !== null) {
+            const tables = yield* load(name, AgentsToml);
+            for (const [table, kind] of tableKinds) {
+              for (const one of Object.keys(tables[table])) {
+                found.set(`${kind} ${one}`, profile);
+              }
+            }
+          }
+        }
+        for (const { name, profile } of yield* withProfiles(
+          "agents/mcp.toml"
+        )) {
+          if (profile !== null) {
+            const { mcp_servers: servers } = yield* load(name, McpToml);
+            for (const one of Object.keys(servers)) {
+              found.set(`mcp ${one}`, profile);
+            }
+          }
+        }
+        return found;
+      });
+
       const edit = (
-        name: ListLine["file"] | "agents/mcp.toml",
+        name: string,
         change: (text: string) => Effect.Effect<string, Unreadable>
       ) =>
         text(name).pipe(
@@ -404,13 +503,30 @@ export class Lists extends Context.Service<
         })
       );
 
+      /** Changes a list and those of the profiles, as far as each is concerned. */
+      const editEach = Effect.fnUntraced(function* (
+        list: ProfileFile,
+        schema: Schema.Codec<unknown, unknown>,
+        change: (text: string) => string
+      ) {
+        for (const { name } of yield* withProfiles(list)) {
+          const before = yield* text(name);
+          if (change(before) !== before) {
+            yield* edit(name, (content) => {
+              const next = change(content);
+              return toml(name, next, schema).pipe(Effect.as(next));
+            });
+          }
+        }
+      });
+
       const dropFromAgents = (tables: readonly AgentsTable[], name: string) =>
-        edit("agents.toml", (content) => {
+        editEach("agents.toml", AgentsToml, (content) => {
           let next = content;
           for (const table of tables) {
             next = dropKey(next, table, name);
           }
-          return toml("agents.toml", next, AgentsToml).pipe(Effect.as(next));
+          return next;
         });
 
       const drop = Effect.fn("Lists.drop")((
@@ -439,12 +555,11 @@ export class Lists extends Context.Service<
             return dropFromAgents([list], name);
           }
           case "mcp": {
-            return edit("agents/mcp.toml", (content) => {
-              const next = dropTable(content, "mcp_servers", name);
-              return toml("agents/mcp.toml", next, McpToml).pipe(
-                Effect.as(next)
-              );
-            });
+            return editEach("agents/mcp.toml", McpToml, (content) =>
+              content.includes("[mcp_servers.")
+                ? dropTable(content, "mcp_servers", name)
+                : content
+            );
           }
           default: {
             return list satisfies never;
@@ -467,7 +582,6 @@ export class Lists extends Context.Service<
           })
       );
 
-      const profileFile = machine.at("~/.config/dotfiles/profiles");
       const useProfiles = Effect.fn("Lists.useProfiles")(
         (names: readonly string[]) =>
           fs
@@ -486,22 +600,18 @@ export class Lists extends Context.Service<
       );
 
       return Lists.of({
-        agents: load("agents.toml", AgentsToml),
+        agents,
         assign,
         brewfile: file("Brewfile"),
         drop,
         fileHeadings: text("config.toml").pipe(Effect.map(configHeadings)),
         headings: text("Brewfile").pipe(Effect.map(brewfileHeadings)),
-        itemProfiles: text("Brewfile").pipe(Effect.map(brewfileProfiles)),
-        mcp: load("agents/mcp.toml", McpToml).pipe(
-          Effect.map((all) => all.mcp_servers)
+        itemProfiles,
+        mcp,
+        mcpFiles: withProfiles("agents/mcp.toml").pipe(
+          Effect.map((all) => all.map(({ name }) => `~/.config/mise/${name}`))
         ),
-        mcpFile: file("agents/mcp.toml"),
-        // Without the file nobody has said yet what this machine is for.
-        profiles: fs.readFileString(profileFile).pipe(
-          Effect.map((content) => content.split(/\s+/u).filter(Boolean)),
-          Effect.orElseSucceed(() => [])
-        ),
+        profiles,
         shares: load("shares.toml", SharesToml),
         trackedFiles: load("config.toml", ConfigToml).pipe(
           Effect.map((config) =>
