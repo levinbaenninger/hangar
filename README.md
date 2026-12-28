@@ -2,7 +2,7 @@
 
 # Hangar, and the dot command
 
-Shows what is on this machine, and what should be. `dot` prints an overview, `dot open` shows Hangar, a page where you keep, ignore, view or uninstall what you installed, and `dot share PORT` lets your other machines open a local port through Tailscale.
+Shows what is on this machine, and what should be. `dot` prints an overview, `dot open` shows Hangar, a page where you keep, ignore, view or uninstall what you installed, and `dot share PORT` lets your other machines open a local port through Tailscale. Agents use `dot list --json` and the same commands; the skill that tells them how is in `~/.config/mise/agents/skills/hangar`.
 
 The lists it reads are in `~/.config/mise`; the README there explains the workflow. This repo holds only the tool.
 
@@ -19,6 +19,8 @@ vp run deploy   # build, then install it in ~/.local/share/dot
 This is the `dot` branch of `dotfiles-sync`. mise writes the `main` branch, so never merge the two. The code is not in the synced folder itself: mise checks every synced version for secrets, code sets that check off, and then nothing syncs any more.
 
 `vp run start` writes to your real lists when you click Keep or Ignore. Uninstalling an app or tool is real everywhere, also in the sandbox: Homebrew has no copy. Skills are safe to remove there.
+
+macOS lets a program change apps only with the App Management permission, and gives `dot` that of the app it was started from. An app you just installed yourself is exempt, so a test with one proves nothing about the others.
 
 ## Where things are
 
