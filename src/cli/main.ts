@@ -8,7 +8,7 @@ import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
 import { Machine } from "./machine.ts";
 import { Network } from "./network.ts";
-import { open } from "./page.ts";
+import { open, serve } from "./page.ts";
 import { Setup } from "./setup.ts";
 import { Shell } from "./shell.ts";
 import { Sync } from "./sync.ts";
@@ -43,6 +43,10 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
     ).pipe(
       Command.withDescription("Show everything on a page and decide there")
     ),
+    Command.make("serve", {}, () => serve).pipe(
+      Command.withDescription("Run the server behind dot open"),
+      Command.unlisted
+    ),
     Command.make("add", { name }, (input) => Terminal.add(input.name)).pipe(
       Command.withDescription("Put something you installed on its list")
     ),
@@ -67,6 +71,9 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
     Command.make("unshare", { port }, (input) =>
       Terminal.unshare(input.port)
     ).pipe(Command.withDescription("Stop sharing a port")),
+    Command.make("renew", {}, () => Terminal.renew).pipe(
+      Command.withDescription("Renew this machine's Tailscale key")
+    ),
     Command.make("apply", {}, () => Terminal.apply).pipe(
       Command.withDescription(
         "Install what is missing, sync the agent settings"

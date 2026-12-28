@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
-import { Network, parseSs } from "../src/cli/network.ts";
+import { Network, parseSs, settingFlags } from "../src/cli/network.ts";
 import { makeMachine } from "./fixture.ts";
 
 const shares = "~/.config/mise/shares.toml";
@@ -151,6 +151,62 @@ describe("the Tailscale key", () => {
       );
 
       expect(yield* expiring).toStrictEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it("names every changed setting, as tailscale up demands", () => {
+    const defaults = {
+      AdvertiseRoutes: null,
+      ControlURL: "https://controlplane.tailscale.com",
+      CorpDNS: true,
+      ExitNodeID: "",
+      Hostname: "",
+      OperatorUser: null,
+      RouteAll: false,
+    };
+
+    expect(settingFlags(defaults)).toStrictEqual([]);
+    expect(
+      settingFlags({
+        ...defaults,
+        ExitNodeAllowLANAccess: true,
+        ExitNodeID: "n1",
+        RouteAll: true,
+      })
+    ).toStrictEqual([
+      "--accept-routes",
+      "--exit-node=n1",
+      "--exit-node-allow-lan-access",
+    ]);
+    expect(
+      settingFlags({
+        ...defaults,
+        AdvertiseRoutes: ["0.0.0.0/0", "::/0", "10.0.0.0/8"],
+        CorpDNS: false,
+        Hostname: "c-3po",
+        OperatorUser: "levin",
+      })
+    ).toStrictEqual([
+      "--accept-dns=false",
+      "--advertise-exit-node",
+      "--advertise-routes=10.0.0.0/8",
+      "--hostname=c-3po",
+      "--operator=levin",
+    ]);
+  });
+
+  it.effect("switches a setting off that tailscale up would refuse", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* Network.use((network) => network.renew).pipe(
+        Effect.provide(machine.layer)
+      );
+
+      expect(yield* Ref.get(machine.ran)).toStrictEqual([
+        "tailscale set --exit-node-allow-lan-access=false",
+        "tailscale up --force-reauth --accept-routes",
+        "tailscale set --exit-node-allow-lan-access=true",
+      ]);
     }).pipe(Effect.provide(NodeServices.layer))
   );
 });

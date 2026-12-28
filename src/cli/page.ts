@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -5,14 +6,18 @@ import { fileURLToPath } from "node:url";
 import { NodeHttpServer } from "@effect/platform-node";
 import {
   Console,
+  Context,
   Deferred,
   Effect,
   FileSystem,
   Layer,
+  Option,
   Ref,
   Schedule,
+  Schema,
   Stream,
 } from "effect";
+import type { Duration, Scope } from "effect";
 import {
   HttpRouter,
   HttpServer,
@@ -21,7 +26,13 @@ import {
 } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
-import { DotError, DotRpcs, rpcPath, tokenHeader } from "../shared/rpc.ts";
+import {
+  DotError,
+  DotRpcs,
+  leavePath,
+  rpcPath,
+  tokenHeader,
+} from "../shared/rpc.ts";
 import { Icons } from "./icons.ts";
 import { Inventory } from "./inventory.ts";
 import { Lists } from "./lists.ts";
@@ -67,7 +78,7 @@ export const guard = (token: string) =>
         const isLocal = /^127\.0\.0\.1:\d+$/u.test(host);
         const isOwn =
           headers.origin === undefined || headers.origin === `http://${host}`;
-        const isCall = request.url.startsWith(rpcPath);
+        const isCall = request.url !== "/";
         if (!isLocal || !isOwn || (isCall && headers[tokenHeader] !== token)) {
           return HttpServerResponse.text("Not allowed", { status: 403 });
         }
@@ -83,88 +94,125 @@ const readable = <A, R>(effect: Effect.Effect<A, DotError | Unreadable, R>) =>
     )
   );
 
-/** Answers the page. `closed` is completed when no page has been open for a while. */
-export const handlers = (closed: Deferred.Deferred<undefined>) =>
-  DotRpcs.toLayer(
+/** Knows how many pages are open, and when the last one is gone for good. */
+class Visitors extends Context.Service<
+  Visitors,
+  {
+    /** Counts a page for as long as the scope is open. */
+    readonly visit: Effect.Effect<void, never, Scope.Scope>;
+    /** A page says goodbye. Without that, it lost its connection and may return. */
+    readonly leave: Effect.Effect<void>;
+    readonly allGone: Effect.Effect<void>;
+  }
+>()("dot/cli/Visitors") {
+  static readonly layer = Layer.effect(
+    Visitors,
     Effect.gen(function* () {
-      const icons = yield* Icons;
-      const inventory = yield* Inventory;
-      const network = yield* Network;
-      const lists = yield* Lists;
-      const setup = yield* Setup;
-      const sync = yield* Sync;
+      const gone = yield* Deferred.make<undefined>();
       const pages = yield* Ref.make(0);
-      const installing = yield* Ref.make(false);
+      const farewells = yield* Ref.make(0);
+      const scope = yield* Effect.scope;
 
-      // Reloading closes the page for a moment too, so wait before stopping.
-      const pageClosed = Ref.updateAndGet(pages, (count) => count - 1).pipe(
-        Effect.andThen(Effect.sleep("8 seconds")),
-        Effect.andThen(Ref.get(pages)),
+      const stopIfEmpty = Ref.get(pages).pipe(
         Effect.flatMap((count) =>
-          count === 0 ? Deferred.succeed(closed, undefined) : Effect.void
-        ),
-        Effect.forkDetach
+          count === 0 ? Deferred.succeed(gone, undefined) : Effect.void
+        )
       );
+      const later = (wait: Duration.Input) =>
+        Effect.sleep(wait).pipe(
+          Effect.andThen(stopIfEmpty),
+          Effect.forkIn(scope)
+        );
 
-      return DotRpcs.of({
-        Icons: () => readable(icons.all),
-        Ignore: (item) => readable(inventory.ignore(item)),
-        Install: () =>
-          Stream.unwrap(
-            Effect.gen(function* () {
-              const busy = yield* Effect.acquireRelease(
-                Ref.getAndSet(installing, true),
-                (wasBusy) => Ref.set(installing, wasBusy)
-              );
-              return busy
-                ? Stream.fail(
-                    new DotError({
-                      message: "Something is being installed already.",
-                    })
-                  )
-                : setup.events.pipe(
-                    Stream.mapError(
-                      (error) => new DotError({ message: error.message })
-                    )
-                  );
-            })
-          ),
-        Keep: (item) => readable(inventory.keep(item)),
-        // Without Tailscale the page still works, and says what is wrong.
-        Network: () =>
-          network.overview.pipe(
-            Effect.catchTag("Unreadable", (error) =>
-              Effect.succeed({
-                error: error.message,
-                machines: [],
-                name: "",
-                ports: [],
-                shares: [],
-                warnings: [],
-              })
-            )
-          ),
-        Overview: () => readable(inventory.overview),
-        SharePort: ({ port }) => readable(network.share(port, "http")),
-        StopSharing: ({ port }) => readable(network.stopSharing(port)),
-        SyncProblems: () =>
-          Stream.unwrap(
-            Effect.acquireRelease(
-              Ref.update(pages, (count) => count + 1),
-              () => pageClosed
-            ).pipe(
-              Effect.as(
-                Stream.fromEffectSchedule(
-                  sync.problems,
-                  Schedule.spaced("5 seconds")
-                )
-              )
-            )
-          ),
-        Undo: (line) => readable(lists.undo(line)),
+      const closed = Effect.gen(function* () {
+        yield* Ref.update(pages, (count) => count - 1);
+        // Reloading says goodbye too, so give the page time to come back.
+        yield* Effect.sleep("4 seconds");
+        const saidGoodbye = (yield* Ref.getAndSet(farewells, 0)) > 0;
+        yield* later(saidGoodbye ? "4 seconds" : "10 minutes");
+      }).pipe(Effect.forkIn(scope));
+
+      yield* later("10 minutes");
+      return Visitors.of({
+        allGone: Deferred.await(gone),
+        leave: Ref.update(farewells, (count) => count + 1),
+        visit: Effect.acquireRelease(
+          Ref.update(pages, (count) => count + 1),
+          () => closed
+        ),
       });
     })
   );
+}
+
+/** Answers the page. */
+const handlers = DotRpcs.toLayer(
+  Effect.gen(function* () {
+    const icons = yield* Icons;
+    const inventory = yield* Inventory;
+    const network = yield* Network;
+    const lists = yield* Lists;
+    const setup = yield* Setup;
+    const sync = yield* Sync;
+    const visitors = yield* Visitors;
+    const installing = yield* Ref.make(false);
+
+    return DotRpcs.of({
+      Icons: () => readable(icons.all),
+      Ignore: (item) => readable(inventory.ignore(item)),
+      Install: () =>
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const busy = yield* Effect.acquireRelease(
+              Ref.getAndSet(installing, true),
+              (wasBusy) => Ref.set(installing, wasBusy)
+            );
+            return busy
+              ? Stream.fail(
+                  new DotError({
+                    message: "Something is being installed already.",
+                  })
+                )
+              : setup.events.pipe(
+                  Stream.mapError(
+                    (error) => new DotError({ message: error.message })
+                  )
+                );
+          })
+        ),
+      Keep: (item) => readable(inventory.keep(item)),
+      // Without Tailscale the page still works, and says what is wrong.
+      Network: () =>
+        network.overview.pipe(
+          Effect.catchTag("Unreadable", (error) =>
+            Effect.succeed({
+              error: error.message,
+              machines: [],
+              name: "",
+              ports: [],
+              shares: [],
+              warnings: [],
+            })
+          )
+        ),
+      Overview: () => readable(inventory.overview),
+      SharePort: ({ port }) => readable(network.share(port, "http")),
+      StopSharing: ({ port }) => readable(network.stopSharing(port)),
+      SyncProblems: () =>
+        Stream.unwrap(
+          visitors.visit.pipe(
+            Effect.as(
+              Stream.fromEffectSchedule(
+                sync.problems,
+                Schedule.spaced("15 seconds")
+              )
+            )
+          )
+        ),
+      Undo: (line) => readable(lists.undo(line)),
+    });
+  })
+);
 
 const html = (token: string) =>
   HttpRouter.add(
@@ -180,46 +228,135 @@ const html = (token: string) =>
     })
   );
 
-/** Serves the page to this machine only, until it is closed. */
-export const open = Effect.fn("open")(function* (options: {
-  readonly browser: boolean;
-}) {
+const leave = HttpRouter.add(
+  "POST",
+  leavePath,
+  Visitors.use((visitors) => visitors.leave).pipe(
+    Effect.as(HttpServerResponse.empty())
+  )
+);
+
+/** Where the running page is, for the next `dot open`. */
+const Running = Schema.Struct({
+  /** When the program was built. An older one has to make room. */
+  build: Schema.Finite,
+  pid: Schema.Int,
+  url: Schema.String,
+});
+const RunningJson = Schema.fromJsonString(Running);
+const runningFile = "~/.cache/dot/page.json";
+
+const program = import.meta.filename;
+const buildTime = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const { mtime } = yield* fs.stat(program);
+  return Option.match(mtime, {
+    onNone: () => 0,
+    onSome: (at) => at.getTime(),
+  });
+}).pipe(Effect.orElseSucceed(() => 0));
+
+/** The usual address, so an old tab finds the page again. */
+const usualPort = 4747;
+
+/** Serves the page to this machine only, until nobody needs it any more. */
+export const serve = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
   const machine = yield* Machine;
-  const shell = yield* Shell;
-  const closed = yield* Deferred.make<undefined>();
   const token = randomBytes(24).toString("base64url");
 
   const rpc = RpcServer.layerHttp({
     group: DotRpcs,
     path: rpcPath,
     protocol: "http",
-  }).pipe(
-    Layer.provide(handlers(closed)),
-    Layer.provide(RpcSerialization.layerNdjson)
-  );
-  const server = HttpRouter.serve(
-    Layer.mergeAll(html(token), rpc, guard(token)),
-    {
+  }).pipe(Layer.provide(handlers), Layer.provide(RpcSerialization.layerNdjson));
+  const server = (port: number) =>
+    HttpRouter.serve(Layer.mergeAll(html(token), leave, rpc, guard(token)), {
       disableListenLog: true,
       disableLogger: true,
-    }
-  ).pipe(
-    Layer.provideMerge(
-      NodeHttpServer.layer(createServer, {
-        gracefulShutdownTimeout: "1 second",
-        host: "127.0.0.1",
-        port: 0,
-      })
-    )
-  );
+    }).pipe(
+      Layer.provideMerge(Visitors.layer),
+      Layer.provideMerge(
+        NodeHttpServer.layer(createServer, {
+          gracefulShutdownTimeout: "1 second",
+          host: "127.0.0.1",
+          port,
+        })
+      )
+    );
 
   yield* Effect.gen(function* () {
     const { address } = yield* HttpServer.HttpServer;
+    const visitors = yield* Visitors;
     const url = `http://127.0.0.1:${"port" in address ? address.port : ""}/`;
-    yield* Console.log(`${url}\nClose the page or press Ctrl+C to stop.`);
-    if (options.browser) {
-      yield* shell.attached(machine.isMac ? "open" : "xdg-open", url);
+    const file = machine.at(runningFile);
+    const running = { build: yield* buildTime, pid: process.pid, url };
+    yield* fs.makeDirectory(machine.at("~/.cache/dot"), { recursive: true });
+    yield* fs.writeFileString(file, JSON.stringify(running));
+    yield* visitors.allGone;
+    yield* fs.remove(file, { force: true });
+  }).pipe(
+    Effect.provide(
+      server(usualPort).pipe(Layer.catchTag("ServeError", () => server(0)))
+    )
+  );
+});
+
+/** The page that runs already, if it answers. */
+const findRunning = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const machine = yield* Machine;
+  const running = yield* fs
+    .readFileString(machine.at(runningFile))
+    .pipe(Effect.flatMap(Schema.decodeEffect(RunningJson)));
+  const page = yield* Effect.tryPromise(async () => {
+    const response = await fetch(running.url);
+    return await response.text();
+  });
+  // Something else may have taken the port since.
+  return page.includes('name="dot-token"')
+    ? Option.some(running)
+    : Option.none();
+}).pipe(Effect.orElseSucceed(() => Option.none<typeof Running.Type>()));
+
+/** Opens the page, and starts its server in the background when needed. */
+export const open = Effect.fn("open")(function* (options: {
+  readonly browser: boolean;
+}) {
+  const machine = yield* Machine;
+  const shell = yield* Shell;
+  const build = yield* buildTime;
+  const isCurrent = (found: Option.Option<typeof Running.Type>) =>
+    Option.exists(found, (page) => page.build === build);
+  const before = yield* findRunning;
+  if (!isCurrent(before)) {
+    if (Option.isSome(before)) {
+      const { pid } = before.value;
+      yield* Effect.try(() => process.kill(pid)).pipe(Effect.ignore);
+      yield* Effect.sleep("300 millis");
     }
-    yield* Deferred.await(closed);
-  }).pipe(Effect.provide(server));
+    yield* Effect.sync(() => {
+      spawn(process.execPath, [program, "serve"], {
+        detached: true,
+        stdio: "ignore",
+      }).unref();
+    });
+  }
+  const running = yield* findRunning.pipe(
+    Effect.repeat({
+      schedule: Schedule.spaced("50 millis"),
+      times: 100,
+      until: isCurrent,
+    })
+  );
+  if (Option.isNone(running) || !isCurrent(running)) {
+    return yield* new DotError({
+      message: "the page did not start. Run `dot serve` to see why.",
+    });
+  }
+  const { url } = running.value;
+  yield* Console.log(url);
+  if (options.browser) {
+    yield* shell.attached(machine.isMac ? "open" : "xdg-open", url);
+  }
 });

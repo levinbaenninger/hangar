@@ -1,67 +1,55 @@
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-solid";
+import { useAtomValue } from "@effect/atom-solid";
 import { Cause, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { For, Match, Switch, createMemo } from "solid-js";
+import { For, Match, Switch, createMemo, createSignal } from "solid-js";
 
 import { AppSidebar } from "./app-sidebar.tsx";
 import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert.tsx";
-import { Button } from "./components/ui/button.tsx";
 import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "./components/ui/sidebar.tsx";
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "./components/ui/empty.tsx";
+import { SidebarInset, SidebarProvider } from "./components/ui/sidebar.tsx";
 import { Skeleton } from "./components/ui/skeleton.tsx";
 import { Toaster } from "./components/ui/toast.tsx";
 import { EntryDetail } from "./entry-detail.tsx";
-import { ListPage, SearchPage } from "./entry-list.tsx";
+import { ListPage } from "./entry-list.tsx";
 import { InstallDialog } from "./install-dialog.tsx";
 import { MachinesPage } from "./machines.tsx";
-import {
-  decisionsAtom,
-  networkAtom,
-  overviewAtom,
-  pageAtom,
-  searchAtom,
-} from "./state.ts";
+import { Palette } from "./palette.tsx";
+import { readSetting, writeSetting } from "./settings.ts";
+import { connectionAtom, overviewAtom, pageAtom } from "./state.ts";
+import { Command } from "./tips.tsx";
 import { TodayPage } from "./today.tsx";
+import { TopBar } from "./top-bar.tsx";
 
 const Loading = () => (
-  <output class="grid gap-3" aria-label="Checking what is installed">
-    <Skeleton class="mb-5 h-8 w-72 max-w-full" />
-    <For each={[...Array.from({ length: 7 }).keys()]}>
-      {() => <Skeleton class="h-12 w-full" />}
+  <output class="grid gap-2" aria-label="Checking this machine">
+    <For each={[...Array.from({ length: 9 }).keys()]}>
+      {() => <Skeleton class="h-11 w-full" />}
     </For>
   </output>
 );
 
-const CheckAgain = () => {
-  const overview = useAtomValue(() => overviewAtom);
-  const network = useAtomValue(() => networkAtom);
-  const refreshOverview = useAtomRefresh(() => overviewAtom);
-  const refreshNetwork = useAtomRefresh(() => networkAtom);
-  const setDecisions = useAtomSet(() => decisionsAtom);
-  const isBusy = () => overview().waiting || network().waiting;
-  return (
-    <Button
-      variant="ghost"
-      class="ml-auto"
-      disabled={isBusy()}
-      onClick={() => {
-        setDecisions({});
-        refreshOverview();
-        refreshNetwork();
-      }}
-    >
-      {isBusy() ? "Checking" : "Check again"}
-    </Button>
-  );
-};
+const Disconnected = () => (
+  <Empty>
+    <EmptyHeader>
+      <EmptyTitle>Hangar is not running</EmptyTitle>
+      <EmptyDescription>This page returns when it does.</EmptyDescription>
+    </EmptyHeader>
+    <EmptyContent>
+      <Command text="dot open" />
+    </EmptyContent>
+  </Empty>
+);
 
 const Content = () => {
+  const connection = useAtomValue(() => connectionAtom);
   const overview = useAtomValue(() => overviewAtom);
   const page = useAtomValue(() => pageAtom);
-  const search = useAtomValue(() => searchAtom);
   const isLoaded = createMemo(() =>
     Option.isSome(AsyncResult.value(overview()))
   );
@@ -73,7 +61,10 @@ const Content = () => {
   });
   return (
     <Switch>
-      <Match when={page() === "machines" && search() === ""}>
+      <Match when={connection()?.isOpen === false}>
+        <Disconnected />
+      </Match>
+      <Match when={page() === "machines"}>
         <MachinesPage />
       </Match>
       <Match when={!isLoaded() && failure()}>
@@ -87,9 +78,6 @@ const Content = () => {
       <Match when={!isLoaded()}>
         <Loading />
       </Match>
-      <Match when={search().trim() !== ""}>
-        <SearchPage />
-      </Match>
       <Match when={page() === "today"}>
         <TodayPage />
       </Match>
@@ -100,20 +88,28 @@ const Content = () => {
   );
 };
 
+const [isSidebarOpen, setSidebarOpen] = createSignal(
+  readSetting("sidebar") !== "closed"
+);
+
 export const App = () => (
-  <SidebarProvider>
+  <SidebarProvider
+    open={isSidebarOpen()}
+    onOpenChange={(isOpen) => {
+      setSidebarOpen(isOpen);
+      writeSetting("sidebar", isOpen ? "open" : "closed");
+    }}
+  >
     <AppSidebar />
     <SidebarInset class="min-w-0">
-      <div class="mx-auto w-full max-w-3xl px-4 pb-16 sm:px-8">
-        <div class="-mx-2 flex items-center py-3">
-          <SidebarTrigger class="size-11 md:hidden" />
-          <CheckAgain />
-        </div>
+      <TopBar />
+      <div class="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 text-sm sm:px-8">
         <Content />
       </div>
     </SidebarInset>
     <EntryDetail />
     <InstallDialog />
+    <Palette />
     <Toaster side="bottom" align="center" />
   </SidebarProvider>
 );

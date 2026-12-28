@@ -7,13 +7,22 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import { daysUntil, kindTitles } from "../shared/domain.ts";
 import type { Group } from "../shared/groups.ts";
 import { Button } from "./components/ui/button.tsx";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "./components/ui/empty.tsx";
 import { Item, ItemActions, ItemContent } from "./components/ui/item.tsx";
+import { Kbd } from "./components/ui/kbd.tsx";
 import { canKeep, useDecide } from "./decide.ts";
 import type { Choice } from "./decide.ts";
 import { EntryIcon } from "./entry-icon.tsx";
-import { PageIcon } from "./icons.tsx";
-import { PageShell, Part } from "./page.tsx";
+import { Icon } from "./icons.tsx";
+import { Part } from "./page.tsx";
 import {
+  connectionAtom,
+  goTo,
   groupsAtom,
   installAtom,
   itemId,
@@ -21,17 +30,16 @@ import {
   networkAtom,
   openIdAtom,
   overviewAtom,
-  pageAtom,
-  syncAtom,
 } from "./state.ts";
 import type { Page } from "./state.ts";
+import { Help } from "./tips.tsx";
 
 /** Something that breaks, or soon will, unless the user does something. */
 interface Concern {
   readonly id: string;
   readonly page: Page;
   readonly title: string;
-  readonly about: string;
+  readonly about?: string;
   readonly action?: "install" | "machines";
 }
 
@@ -44,20 +52,20 @@ const useConcerns = () => {
   const missing = useAtomValue(() => missingAtom);
   const network = useAtomValue(() => networkAtom);
   const overview = useAtomValue(() => overviewAtom);
-  const sync = useAtomValue(() => syncAtom);
+  const connection = useAtomValue(() => connectionAtom);
   return createMemo((): readonly Concern[] => {
     const now = Date.now();
-    const problems = Option.getOrElse(AsyncResult.value(sync()), () => []);
+    const problems = connection()?.problems ?? [];
     const { machines = [], error = null } =
       Option.getOrUndefined(AsyncResult.value(network())) ?? {};
     const { sections = [] } =
       Option.getOrUndefined(AsyncResult.value(overview())) ?? {};
     return [
       ...problems.map((problem): Concern => ({
-        about: `Files: ${problem}`,
+        about: problem,
         id: problem,
         page: "files",
-        title: "Your files need attention",
+        title: "Files are not synced",
       })),
       ...(missing().length === 0
         ? []
@@ -69,17 +77,13 @@ const useConcerns = () => {
               action: "install",
               id: "missing",
               page: "tool",
-              title:
-                missing().length === 1
-                  ? "One item on your list is missing here"
-                  : `${missing().length} items on your list are missing here`,
+              title: `${missing().length} missing on this machine`,
             } satisfies Concern,
           ]),
       ...(error === null
         ? []
         : [
             {
-              about: "Your other machines can't reach this one.",
               id: "tailscale",
               page: "machines",
               title: error,
@@ -88,11 +92,10 @@ const useConcerns = () => {
       ...machines
         .filter(({ keyExpiry }) => daysUntil(keyExpiry, now) <= 30)
         .map(({ isSelf, keyExpiry, name }): Concern => ({
-          about: "Its key expires then. Sign in again before that.",
           action: "machines",
           id: `key ${name}`,
           page: "machines",
-          title: `${isSelf ? "This machine" : name} drops off Tailscale on ${date.format(keyExpiry ?? now)}`,
+          title: `${isSelf ? "This machine" : name} leaves Tailscale on ${date.format(keyExpiry ?? now)}`,
         })),
       ...sections.flatMap(({ error: failure, kind }): readonly Concern[] =>
         failure === null
@@ -113,23 +116,29 @@ const useConcerns = () => {
 const Row = (props: {
   readonly icon: JSX.Element;
   readonly title: JSX.Element;
-  readonly about: string;
+  readonly about?: string | undefined;
   readonly children?: JSX.Element;
 }) => (
-  <Item size="xs" class="flex-nowrap gap-3 px-0 max-sm:flex-wrap">
+  <Item
+    size="xs"
+    class="hover:bg-muted/50 focus-within:bg-muted/50 gap-3 px-2.5 py-1.5 sm:flex-nowrap"
+  >
     {props.icon}
-    <ItemContent class="min-w-0 gap-0.5">
-      <div class="font-medium wrap-anywhere">{props.title}</div>
-      <p class="text-muted-foreground wrap-anywhere">{props.about}</p>
+    <ItemContent class="min-w-0 max-sm:basis-32 sm:flex-row sm:items-baseline sm:gap-2.5!">
+      <span class="shrink-0 font-medium">{props.title}</span>
+      <Show when={props.about}>
+        {(about) => (
+          <span class="text-muted-foreground truncate" title={about()}>
+            {about()}
+          </span>
+        )}
+      </Show>
     </ItemContent>
-    <ItemActions class="shrink-0 max-sm:basis-full max-sm:flex-wrap max-sm:pl-12">
-      {props.children}
-    </ItemActions>
+    <ItemActions class="shrink-0 gap-1">{props.children}</ItemActions>
   </Item>
 );
 
 const ConcernRow = (props: { readonly concern: Concern }) => {
-  const go = useAtomSet(() => pageAtom);
   const install = useAtomSet(() => installAtom);
   return (
     <li>
@@ -137,13 +146,14 @@ const ConcernRow = (props: { readonly concern: Concern }) => {
         about={props.concern.about}
         title={props.concern.title}
         icon={
-          <span class="bg-warning/15 text-warning-foreground grid size-9 shrink-0 place-items-center rounded-lg">
-            <PageIcon page={props.concern.page} class="size-4.5" />
+          <span class="bg-warning/15 text-warning-foreground grid size-8 shrink-0 place-items-center rounded-lg">
+            <Icon name={props.concern.page} class="size-4" />
           </span>
         }
       >
         <Show when={props.concern.action === "install"}>
           <Button
+            size="sm"
             onClick={() => {
               install();
             }}
@@ -153,17 +163,27 @@ const ConcernRow = (props: { readonly concern: Concern }) => {
         </Show>
         <Show when={props.concern.action === "machines"}>
           <Button
+            size="sm"
             variant="outline"
             onClick={() => {
-              go("machines");
+              goTo("machines");
             }}
           >
-            Show how
+            Renew
           </Button>
         </Show>
       </Row>
     </li>
   );
+};
+
+/** What Keep does when it can't keep all of them. */
+const keepHint = (group: Group) => {
+  const kept = group.items.filter(canKeep).length;
+  const others = group.items.length - kept;
+  return others === 0
+    ? undefined
+    : `Keeps ${kept}, ignores the ${others} that come with an app`;
 };
 
 const GroupRow = (props: { readonly group: Group }) => {
@@ -229,6 +249,9 @@ const GroupRow = (props: { readonly group: Group }) => {
       >
         <Show when={props.group.items.some(canKeep)}>
           <Button
+            size="sm"
+            variant="outline"
+            title={keepHint(props.group)}
             onClick={() => {
               choose("keep");
             }}
@@ -238,7 +261,9 @@ const GroupRow = (props: { readonly group: Group }) => {
           </Button>
         </Show>
         <Button
-          variant="outline"
+          size="sm"
+          variant="ghost"
+          class="text-muted-foreground"
           onClick={() => {
             choose("ignore");
           }}
@@ -248,7 +273,7 @@ const GroupRow = (props: { readonly group: Group }) => {
         </Button>
       </Row>
       <Show when={expanded()}>
-        <ul class="mb-2 ml-12 grid gap-1">
+        <ul class="mb-2 ml-13.5 grid gap-1">
           <For each={props.group.items}>
             {(item) => (
               <li>
@@ -270,29 +295,26 @@ const GroupRow = (props: { readonly group: Group }) => {
   );
 };
 
-const headline = (concerns: number, groups: number) => {
-  if (concerns > 0) {
-    const things =
-      concerns === 1 ? "One thing needs" : `${concerns} things need`;
-    return groups > 0
-      ? `${things} you soon. The rest can wait.`
-      : `${things} you soon.`;
-  }
-  return groups > 0
-    ? "Nothing is broken. A few things to decide."
-    : "All good. Nothing to decide.";
-};
+const DecideHelp = () => (
+  <Help>
+    <p>
+      <Kbd>K</Kbd> Keep: installed on a new machine too
+    </p>
+    <p>
+      <Kbd>I</Kbd> Ignore: stays here, never asked again
+    </p>
+  </Help>
+);
 
 export const TodayPage = () => {
   const concerns = useConcerns();
   const groups = useAtomValue(() => groupsAtom);
-  const waiting = () =>
-    groups().reduce((sum, group) => sum + group.items.length, 0);
   return (
-    <PageShell title={headline(concerns().length, groups().length)}>
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-8">
+      <h1 class="sr-only">Today</h1>
       <Show when={concerns().length > 0}>
-        <Part title="Do this first">
-          <ul class="grid grid-cols-[minmax(0,1fr)]">
+        <Part title="Needs you">
+          <ul class="-mx-2.5 grid grid-cols-[minmax(0,1fr)]">
             <For each={concerns()} keyed={(concern) => concern.id}>
               {(concern) => <ConcernRow concern={concern()} />}
             </For>
@@ -300,17 +322,22 @@ export const TodayPage = () => {
         </Part>
       </Show>
       <Show when={groups().length > 0}>
-        <Part
-          title="Installed, but not on your list"
-          about={`Keep what you want on a new machine, ignore the rest. ${waiting()} items in ${groups().length} decisions. On a selected name, K keeps, I ignores and the arrow keys move.`}
-        >
-          <ul class="grid grid-cols-[minmax(0,1fr)]">
+        <Part title="To decide" count={groups().length} help={<DecideHelp />}>
+          <ul class="-mx-2.5 grid grid-cols-[minmax(0,1fr)]">
             <For each={groups()} keyed={(group) => group.id}>
               {(group) => <GroupRow group={group()} />}
             </For>
           </ul>
         </Part>
       </Show>
-    </PageShell>
+      <Show when={concerns().length + groups().length === 0}>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>All good</EmptyTitle>
+            <EmptyDescription>Nothing to fix or decide.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </Show>
+    </div>
   );
 };

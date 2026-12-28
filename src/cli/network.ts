@@ -1,5 +1,6 @@
 import {
   Clock,
+  Console,
   Context,
   Effect,
   FileSystem,
@@ -62,6 +63,70 @@ const ServeStatus = Schema.Struct({
   ),
 });
 
+const OptionalList = Schema.optionalKey(
+  Schema.NullOr(Schema.Array(Schema.String))
+);
+const Prefs = Schema.Struct({
+  AdvertiseRoutes: OptionalList,
+  AdvertiseTags: OptionalList,
+  AppConnector: Schema.optionalKey(
+    Schema.Struct({ Advertise: Schema.optionalKey(Schema.Boolean) })
+  ),
+  ControlURL: Schema.optionalKey(Schema.String),
+  CorpDNS: Schema.optionalKey(Schema.Boolean),
+  ExitNodeAllowLANAccess: Schema.optionalKey(Schema.Boolean),
+  ExitNodeID: Schema.optionalKey(Schema.String),
+  Hostname: Schema.optionalKey(Schema.String),
+  OperatorUser: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  RouteAll: Schema.optionalKey(Schema.Boolean),
+  RunSSH: Schema.optionalKey(Schema.Boolean),
+  ShieldsUp: Schema.optionalKey(Schema.Boolean),
+});
+
+const wholeInternet = new Set(["0.0.0.0/0", "::/0"]);
+
+const on = (flag: string, isOn: boolean | undefined) =>
+  isOn === true ? [flag] : [];
+const value = (flag: string, text: string | null | undefined) =>
+  text === undefined || text === null || text === "" ? [] : [`${flag}=${text}`];
+
+const lanAccess = "--exit-node-allow-lan-access";
+
+/**
+ * Tailscale demands this flag when the setting is on, and refuses it without an
+ * exit node. So the setting has to be off while `tailscale up` runs.
+ */
+const needsExitNode = (prefs: typeof Prefs.Type) =>
+  prefs.ExitNodeAllowLANAccess === true && (prefs.ExitNodeID ?? "") === "";
+
+/**
+ * The settings of this machine as flags. `tailscale up` refuses to run with any
+ * flag unless all settings that differ from the default are named too.
+ */
+export const settingFlags = (prefs: typeof Prefs.Type): readonly string[] => {
+  const routes = prefs.AdvertiseRoutes ?? [];
+  const ownRoutes = routes.filter((route) => !wholeInternet.has(route));
+  const server = prefs.ControlURL ?? "";
+  return [
+    ...on("--accept-routes", prefs.RouteAll),
+    ...on("--accept-dns=false", prefs.CorpDNS === false),
+    ...value("--exit-node", prefs.ExitNodeID),
+    ...on(
+      lanAccess,
+      needsExitNode(prefs) ? false : prefs.ExitNodeAllowLANAccess
+    ),
+    ...on("--ssh", prefs.RunSSH),
+    ...on("--shields-up", prefs.ShieldsUp),
+    ...on("--advertise-connector", prefs.AppConnector?.Advertise),
+    ...on("--advertise-exit-node", ownRoutes.length < routes.length),
+    ...value("--advertise-routes", ownRoutes.join(",")),
+    ...value("--advertise-tags", prefs.AdvertiseTags?.join(",")),
+    ...value("--hostname", prefs.Hostname),
+    ...value("--operator", prefs.OperatorUser),
+    ...value("--login-server", server.endsWith(".tailscale.com") ? "" : server),
+  ];
+};
+
 /** Something that listens: one program on one port. */
 export interface Listener {
   readonly addresses: readonly string[];
@@ -83,6 +148,7 @@ const KeyCheck = Schema.fromJsonString(
   })
 );
 const halfDay = 43_200_000;
+const keyFile = "~/.cache/dot/key-expiry.json";
 
 const isProtocol = Schema.is(Protocol);
 const machineName = (node: Node) => node.DNSName.split(".")[0] ?? node.DNSName;
@@ -207,6 +273,8 @@ export class Network extends Context.Service<
     readonly overview: Effect.Effect<NetworkOverview, Unreadable>;
     /** Why this machine will soon drop off Tailscale. Empty when it won't. */
     readonly expiring: Effect.Effect<readonly string[]>;
+    /** Signs in again, so the key lasts for another while. Needs a terminal. */
+    readonly renew: Effect.Effect<void, DotError | Unreadable>;
     /** Shares a local port and answers with its address. */
     readonly share: (
       port: number,
@@ -419,7 +487,7 @@ export class Network extends Context.Service<
 
       /** Every new terminal asks for this, and asking Tailscale takes half a second. */
       const keyExpiry = Effect.gen(function* () {
-        const file = machine.at("~/.cache/dot/key-expiry.json");
+        const file = machine.at(keyFile);
         const now = yield* Clock.currentTimeMillis;
         const known = yield* fs
           .readFileString(file)
@@ -444,9 +512,48 @@ export class Network extends Context.Service<
         return days > 14
           ? []
           : [
-              `this machine drops off Tailscale in ${days} days; run \`tailscale up --force-reauth\``,
+              `this machine drops off Tailscale in ${days} days; run \`dot renew\``,
             ];
       }).pipe(Effect.orElseSucceed((): readonly string[] => []));
+
+      const renew = Effect.gen(function* () {
+        if (process.env.SSH_CONNECTION !== undefined) {
+          return yield* new DotError({
+            message:
+              "renewing cuts the connection, and with it this SSH session. Run it on the machine itself, or turn off key expiry at https://login.tailscale.com/admin/machines",
+          });
+        }
+        const prefs = yield* json(Prefs, "debug", "prefs");
+        const mayChange =
+          machine.isMac ||
+          process.getuid?.() === 0 ||
+          (prefs.OperatorUser ?? "") !== "";
+        const run = (...args: readonly string[]) => {
+          const [program = "", ...rest] = [
+            ...(mayChange ? [] : ["sudo"]),
+            "tailscale",
+            ...args,
+          ];
+          return Console.log(`$ ${[program, ...rest].join(" ")}`).pipe(
+            Effect.andThen(shell.attached(program, ...rest))
+          );
+        };
+        const signIn = run("up", "--force-reauth", ...settingFlags(prefs));
+        const worked = yield* needsExitNode(prefs)
+          ? Effect.acquireUseRelease(
+              run("set", `${lanAccess}=false`),
+              () => signIn,
+              () => run("set", `${lanAccess}=true`)
+            )
+          : signIn;
+        // The next terminal should not warn about the old key.
+        yield* fs
+          .remove(machine.at(keyFile), { force: true })
+          .pipe(Effect.ignore);
+        if (!worked) {
+          return yield* new DotError({ message: "the key was not renewed" });
+        }
+      });
 
       const missing = Effect.gen(function* () {
         const all = yield* lists.shares;
@@ -530,7 +637,14 @@ export class Network extends Context.Service<
         yield* lists.undo(shareLine(name, port, onList));
       });
 
-      return Network.of({ expiring, missing, overview, share, stopSharing });
+      return Network.of({
+        renew,
+        expiring,
+        missing,
+        overview,
+        share,
+        stopSharing,
+      });
     })
   );
 }

@@ -216,6 +216,10 @@ export const share = Effect.fn("share")(function* (
   );
 });
 
+export const renew = Network.use((network) => network.renew).pipe(
+  Effect.andThen(Console.log("Renewed."))
+);
+
 export const unshare = Effect.fn("unshare")(function* (port: number) {
   const network = yield* Network;
   yield* network.stopSharing(port);

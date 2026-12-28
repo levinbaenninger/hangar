@@ -3,6 +3,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { AsyncResult, Atom, AtomRpc } from "effect/reactivity";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
+import { kindTitles } from "../shared/domain.ts";
 import type {
   Item,
   ItemKey,
@@ -13,7 +14,7 @@ import type {
   TrackedFile,
 } from "../shared/domain.ts";
 import { toGroups } from "../shared/groups.ts";
-import { DotRpcs, rpcPath, tokenHeader } from "../shared/rpc.ts";
+import { DotRpcs, leavePath, rpcPath, tokenHeader } from "../shared/rpc.ts";
 
 const token =
   document.querySelector<HTMLMetaElement>('meta[name="dot-token"]')?.content ??
@@ -79,16 +80,55 @@ export const iconsAtom = Atom.map(
     AsyncResult.getOrElse(result, (): Readonly<Record<string, string>> => ({}))
 );
 
-/** Also tells the server that a page is open; it stops soon after this ends. */
-export const syncAtom = DotClient.runtime
+interface Connection {
+  readonly isOpen: boolean;
+  /** Why edits are not being saved or pushed. */
+  readonly problems: readonly string[];
+}
+
+/** A new server has a new token, and only a reload gets that. */
+const reloadIfRestarted = Effect.tryPromise(async () => {
+  const response = await fetch("/");
+  const page = await response.text();
+  if (page.includes('name="dot-token"') && !page.includes(token)) {
+    location.reload();
+  }
+}).pipe(Effect.ignore);
+
+/**
+ * Tells the server that a page is open, and hears about the files. After a lost
+ * connection it tries again for as long as the page is open.
+ */
+export const connectionAtom = DotClient.runtime
   .atom(
     Stream.unwrap(
       DotClient.use((client) =>
         Effect.succeed(client("SyncProblems", undefined))
       )
+    ).pipe(
+      Stream.map((problems): Connection => ({ isOpen: true, problems })),
+      Stream.catchCause(() => Stream.empty),
+      Stream.concat(Stream.make<[Connection]>({ isOpen: false, problems: [] })),
+      Stream.concat(
+        Stream.fromEffectDrain(
+          reloadIfRestarted.pipe(Effect.andThen(Effect.sleep("2 seconds")))
+        )
+      ),
+      Stream.forever
     )
   )
-  .pipe(Atom.keepAlive);
+  .pipe(
+    Atom.keepAlive,
+    Atom.map((result) => Option.getOrUndefined(AsyncResult.value(result)))
+  );
+
+addEventListener("pagehide", () => {
+  void fetch(leavePath, {
+    headers: { [tokenHeader]: token },
+    keepalive: true,
+    method: "POST",
+  });
+});
 
 type Decisions = Readonly<Record<string, ItemState>>;
 /** Decisions show at once, before the new overview arrives. */
@@ -133,9 +173,56 @@ export const missingAtom = Atom.map(itemsAtom, (items) =>
 );
 
 /** The pages in the sidebar. A kind is the list of that kind. */
-export type Page = "today" | "machines" | "files" | "other" | Kind;
-export const pageAtom = Atom.make<Page>("today").pipe(Atom.keepAlive);
-export const searchAtom = Atom.make("").pipe(Atom.keepAlive);
+export const pages = [
+  "today",
+  "machines",
+  "files",
+  "app",
+  "tool",
+  "skill",
+  "plugin",
+  "mcp",
+  "npm",
+  "other",
+] as const satisfies readonly (
+  | Kind
+  | "today"
+  | "machines"
+  | "files"
+  | "other"
+)[];
+export type Page = (typeof pages)[number];
+
+export const pageTitles: Record<Page, string> = {
+  ...kindTitles,
+  files: "Files",
+  machines: "Machines",
+  other: "Other apps",
+  today: "Today",
+};
+
+/** The lists of what is on this machine. */
+export const installedPages: readonly Page[] = pages.slice(3);
+
+const pageInAddress = (): Page =>
+  pages.find((page) => `#${page}` === location.hash) ?? "today";
+
+/** Follows the address, so reloading and going back work. */
+export const pageAtom = Atom.make((get): Page => {
+  const follow = () => {
+    get.setSelf(pageInAddress());
+    scrollTo({ top: 0 });
+  };
+  addEventListener("hashchange", follow);
+  get.addFinalizer(() => {
+    removeEventListener("hashchange", follow);
+  });
+  return pageInAddress();
+}).pipe(Atom.keepAlive);
+
+export const goTo = (page: Page) => {
+  location.hash = page;
+};
 
 const isOnPage = (entry: Entry, page: Page) => {
   switch (entry.type) {
@@ -159,26 +246,6 @@ export const pageEntriesAtom = Atom.family((page: Page) =>
     entries.filter((entry) => isOnPage(entry, page))
   )
 );
-
-const searchText = (entry: Entry) =>
-  entry.type === "item"
-    ? `${entry.item.title} ${entry.item.name} ${entry.item.about} ${entry.item.note}`
-    : entryName(entry);
-
-/** Names that start with the search come first, then other names, then descriptions. */
-export const foundAtom = Atom.make((get): readonly Entry[] => {
-  const search = get(searchAtom).trim().toLowerCase();
-  const rank = (entry: Entry) => {
-    const name = entryName(entry).toLowerCase();
-    if (name.startsWith(search)) {
-      return 0;
-    }
-    return name.includes(search) ? 1 : 2;
-  };
-  return get(entriesAtom)
-    .filter((entry) => searchText(entry).toLowerCase().includes(search))
-    .toSorted((a, b) => rank(a) - rank(b));
-});
 
 /** The entry the side panel shows. */
 export const openIdAtom = Atom.make<string | undefined>(undefined).pipe(
@@ -252,3 +319,5 @@ export const ifType = <T extends Entry["type"]>(
   type: T
 ): Extract<Entry, { readonly type: T }> | undefined =>
   isType(entry, type) ? entry : undefined;
+
+export const paletteOpenAtom = Atom.make(false).pipe(Atom.keepAlive);

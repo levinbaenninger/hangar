@@ -4,7 +4,7 @@ import { Match, Show, Switch } from "solid-js";
 
 import type { Item, TrackedFile } from "../shared/domain.ts";
 import { singular } from "../shared/groups.ts";
-import { Copyable } from "./command.tsx";
+import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
   Sheet,
@@ -22,6 +22,7 @@ import {
   openIdAtom,
 } from "./state.ts";
 import type { Entry } from "./state.ts";
+import { Command } from "./tips.tsx";
 
 const Block = (props: {
   readonly title: string;
@@ -33,15 +34,12 @@ const Block = (props: {
   </section>
 );
 
-const keepNote = ({ keep }: Item) =>
-  typeof keep === "string"
-    ? keep
-    : `Keep adds this line to ${keep.file}, so a new machine gets it too:`;
-
 const Decision = (props: { readonly item: Item }) => {
   const decide = useDecide();
   const line = () =>
     typeof props.item.keep === "string" ? undefined : props.item.keep.line;
+  const whyNot = () =>
+    typeof props.item.keep === "string" ? props.item.keep : undefined;
   return (
     <div class="grid gap-3">
       <div class="flex flex-wrap gap-2">
@@ -65,19 +63,19 @@ const Decision = (props: { readonly item: Item }) => {
           Ignore
         </Button>
       </div>
-      <p class="text-muted-foreground">
-        {keepNote(props.item)}{" "}
-        <Show when={line()}>
-          {(text) => (
+      <Show
+        when={line()}
+        fallback={<p class="text-muted-foreground">{whyNot()}</p>}
+      >
+        {(text) => (
+          <p class="text-muted-foreground">
+            Keep adds{" "}
             <code class="text-foreground text-[0.8125rem] wrap-anywhere">
               {text()}
             </code>
-          )}
-        </Show>
-      </p>
-      <p class="text-muted-foreground">
-        Ignored items stay installed and are not asked about again.
-      </p>
+          </p>
+        )}
+      </Show>
     </div>
   );
 };
@@ -87,24 +85,26 @@ const Status = (props: { readonly item: Item }) => {
   return (
     <Switch>
       <Match when={props.item.state === "listed"}>
-        <p>On your list and installed.</p>
+        <Badge variant="secondary">On your list</Badge>
       </Match>
       <Match when={props.item.state === "ignored"}>
-        <p>
-          Ignored{props.item.note && `: ${props.item.note}`}. To be asked again,
-          delete its line under <code>[ignore]</code> in agents.toml.
-        </p>
+        <div class="grid justify-items-start gap-2">
+          <Badge variant="outline">Ignored</Badge>
+          <p class="text-muted-foreground">
+            {props.item.note || "To undo, delete its line in agents.toml."}
+          </p>
+        </div>
       </Match>
       <Match when={props.item.state === "missing"}>
         <div class="grid justify-items-start gap-3">
-          <p>On your list, but not installed on this machine.</p>
+          <Badge variant="destructive">Missing here</Badge>
           <Button
             size="lg"
             onClick={() => {
               install();
             }}
           >
-            Install what's missing
+            Install
           </Button>
         </div>
       </Match>
@@ -125,14 +125,13 @@ const ItemDetail = (props: { readonly item: Item }) => (
     </Show>
     <Show when={props.item.uninstall}>
       {(command) => (
-        <Block title="Don't need it?">
-          <p class="text-muted-foreground">
-            Run this in a terminal
-            {props.item.state === "listed" &&
-              ", then delete its line from the list"}
-            .
-          </p>
-          <Copyable text={command()} />
+        <Block title="Uninstall">
+          <Command text={command()} />
+          <Show when={props.item.state === "listed"}>
+            <p class="text-muted-foreground">
+              Then delete its line from the list.
+            </p>
+          </Show>
         </Block>
       )}
     </Show>
@@ -141,11 +140,14 @@ const ItemDetail = (props: { readonly item: Item }) => (
 
 const FileDetail = (props: { readonly file: TrackedFile }) => (
   <>
-    <Block title="See earlier versions">
-      <Copyable text={`dot history ${props.file.path}`} />
+    <p class="text-muted-foreground">
+      Synced to your private repo. Keep passwords out.
+    </p>
+    <Block title="Earlier versions">
+      <Command text={`dot history ${props.file.path}`} />
     </Block>
-    <Block title="Go back to the previous version">
-      <Copyable text={`dot undo ${props.file.path}`} />
+    <Block title="Undo the last change">
+      <Command text={`dot undo ${props.file.path}`} />
     </Block>
   </>
 );
@@ -175,7 +177,7 @@ const subtitle = (entry: Entry) => {
         : `Last changed ${when.format(changedAt)}`;
     }
     case "other": {
-      return "App from the App Store, Apple or a download";
+      return "Not installed by Homebrew, so not on any list";
     }
     default: {
       return entry satisfies never;

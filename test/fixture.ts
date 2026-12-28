@@ -51,6 +51,13 @@ const answers: Record<string, string> = {
   "pgrep -f mise dot watch": "1",
   "ps -o pid=,comm= -p 7,8":
     "    7 /opt/bin/node\n    8 /Applications/T3 Code.app/Contents/MacOS/T3 Code\n",
+  "tailscale debug prefs": JSON.stringify({
+    CorpDNS: true,
+    ExitNodeAllowLANAccess: true,
+    ExitNodeID: "",
+    OperatorUser: null,
+    RouteAll: true,
+  }),
   "tailscale serve status --json": JSON.stringify({
     TCP: { "443": { HTTPS: true } },
     Web: {

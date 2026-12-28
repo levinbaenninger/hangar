@@ -27,7 +27,7 @@ describe("items that belong together need one decision", () => {
   it("joins an app and its skill", () => {
     expect(
       summary([item("app", "hex"), item("skill", "hex", "Dictate. Then more.")])
-    ).toStrictEqual(["hex: App and skill. Dictate"]);
+    ).toStrictEqual(["hex: App and skill"]);
   });
 
   it("joins skills that extend another one, but not lookalikes", () => {
@@ -48,9 +48,13 @@ describe("items that belong together need one decision", () => {
         item("tool", "dotnet@8", ".NET Core"),
         item("tool", "dotnet@9", ".NET Core"),
       ])
-    ).toStrictEqual([
-      "dotnet@8, dotnet@9: 2 tools. dotnet is on your list already",
-    ]);
+    ).toStrictEqual(["dotnet@8, dotnet@9: 2 tools, dotnet is on your list"]);
+  });
+
+  it("describes a single item by what it does", () => {
+    expect(
+      summary([item("app", "figma", "Design tool. For teams.")])
+    ).toStrictEqual(["figma: Design tool"]);
   });
 
   it("asks only about what is undecided", () => {

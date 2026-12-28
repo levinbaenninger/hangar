@@ -3,6 +3,8 @@ import { For } from "solid-js";
 
 import type { Page } from "./state.ts";
 
+type Glyph = "check" | "copy" | "moon" | "refresh" | "search" | "sun" | "help";
+
 // Paths from Lucide (https://lucide.dev), ISC License, Lucide Icons and Contributors.
 const paths = {
   app: [
@@ -53,10 +55,39 @@ const paths = {
     "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
   ],
   tool: ["m4 17 6-6-6-6", "M12 19h8"],
-} satisfies Record<Page, readonly string[]>;
+  check: ["M20 6 9 17l-5-5"],
+  copy: [
+    "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z",
+    "M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2",
+  ],
+  help: [
+    "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z",
+    "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3",
+    "M12 17h.01",
+  ],
+  moon: ["M20.99 12.49a9 9 0 1 1-9.48-9.48 7 7 0 0 0 9.48 9.48z"],
+  refresh: [
+    "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",
+    "M21 3v5h-5",
+    "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",
+    "M8 16H3v5",
+  ],
+  search: ["m21 21-4.34-4.34", "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"],
+  sun: [
+    "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+    "M12 2v2",
+    "M12 20v2",
+    "m4.93 4.93 1.41 1.41",
+    "m17.66 17.66 1.41 1.41",
+    "M2 12h2",
+    "M20 12h2",
+    "m6.34 17.66-1.41 1.41",
+    "m19.07 4.93-1.41 1.41",
+  ],
+} satisfies Record<Page | Glyph, readonly string[]>;
 
-export const PageIcon = (
-  props: { readonly page: Page } & ComponentProps<"svg">
+export const Icon = (
+  props: { readonly name: Page | Glyph } & ComponentProps<"svg">
 ) => (
   <svg
     viewBox="0 0 24 24"
@@ -68,6 +99,20 @@ export const PageIcon = (
     aria-hidden="true"
     class={props.class}
   >
-    <For each={paths[props.page]}>{(path) => <path d={path} />}</For>
+    <For each={paths[props.name]}>{(path) => <path d={path} />}</For>
+  </svg>
+);
+
+/** A hangar with something parked in it. */
+export const Logo = (props: ComponentProps<"svg">) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" class={props.class}>
+    <path
+      d="M3.5 20v-7.5a8.5 8.5 0 0 1 17 0V20"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      stroke-linecap="round"
+    />
+    <circle cx="12" cy="16.75" r="3.25" fill="currentColor" />
   </svg>
 );

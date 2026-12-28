@@ -2,24 +2,16 @@ import { useAtomSet, useAtomValue } from "@effect/atom-solid";
 import { For, Show } from "solid-js";
 
 import type { ItemState } from "../shared/domain.ts";
-import { kindTitles } from "../shared/domain.ts";
-import { firstSentence, singular } from "../shared/groups.ts";
+import { firstSentence } from "../shared/groups.ts";
 import { Badge } from "./components/ui/badge.tsx";
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "./components/ui/item.tsx";
+import { Item, ItemContent } from "./components/ui/item.tsx";
 import { EntryIcon } from "./entry-icon.tsx";
-import { PageShell } from "./page.tsx";
 import {
   entryName,
-  foundAtom,
   ifType,
   openIdAtom,
   pageEntriesAtom,
-  searchAtom,
+  pageTitles,
 } from "./state.ts";
 import type { Entry, Page } from "./state.ts";
 
@@ -38,18 +30,16 @@ const pageOf = (entry: Entry): Page => {
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
 
-const about = (entry: Entry, isSearch: boolean) => {
+const about = (entry: Entry) => {
   if (entry.type === "item") {
-    const { kind, note } = entry.item;
-    const text = firstSentence(entry.item.about) || note;
-    return isSearch ? `${singular[kind]}${text && `. ${text}`}` : text;
+    return firstSentence(entry.item.about) || entry.item.note;
   }
   if (entry.type === "file") {
     const { changedAt, type } = entry.file;
     const kind = type === "folder" ? "Folder" : "Not on this machine";
-    return changedAt === null ? kind : `Changed ${date.format(changedAt)}`;
+    return changedAt === null ? kind : date.format(changedAt);
   }
-  return isSearch ? "App" : "";
+  return "";
 };
 
 /** Arrow keys move through the rows. */
@@ -67,7 +57,7 @@ const moveFocus = (event: KeyboardEvent) => {
   }
 };
 
-const Row = (props: { readonly entry: Entry; readonly isSearch: boolean }) => {
+const Row = (props: { readonly entry: Entry }) => {
   const open = useAtomSet(() => openIdAtom);
   const mark = () => {
     const item = ifType(props.entry, "item")?.item;
@@ -80,20 +70,20 @@ const Row = (props: { readonly entry: Entry; readonly isSearch: boolean }) => {
         type="button"
         size="xs"
         data-row={props.entry.id}
-        class="hover:bg-muted flex-nowrap gap-3 text-left"
+        class="hover:bg-muted/50 flex-nowrap gap-3 py-1.5 text-left"
         onKeyDown={moveFocus}
         onClick={() => {
           open(props.entry.id);
         }}
       >
         <EntryIcon id={props.entry.id} page={pageOf(props.entry)} />
-        <ItemContent class="min-w-0">
-          <ItemTitle class="block max-w-full truncate">
+        <ItemContent class="min-w-0 sm:flex-row sm:items-baseline sm:gap-2.5!">
+          <span class="truncate font-medium sm:shrink-0">
             {entryName(props.entry)}
-          </ItemTitle>
-          <Show when={about(props.entry, props.isSearch)}>
+          </span>
+          <Show when={about(props.entry)}>
             {(text) => (
-              <ItemDescription class="line-clamp-1">{text()}</ItemDescription>
+              <span class="text-muted-foreground truncate">{text()}</span>
             )}
           </Show>
         </ItemContent>
@@ -109,60 +99,16 @@ const Row = (props: { readonly entry: Entry; readonly isSearch: boolean }) => {
   );
 };
 
-const Rows = (props: {
-  readonly entries: readonly Entry[];
-  readonly isSearch?: boolean;
-}) => (
-  <ul class="-mx-2.5 grid grid-cols-[minmax(0,1fr)] gap-0.5">
-    <For each={props.entries} keyed={(entry) => entry.id}>
-      {(entry) => <Row entry={entry()} isSearch={props.isSearch ?? false} />}
-    </For>
-  </ul>
-);
-
-const abouts: Partial<Record<Page, string>> = {
-  files:
-    "Edit these directly. Every change is saved and pushed within a few minutes, so keep passwords and keys out of them.",
-  other:
-    "From the App Store, from Apple or a download. Install and remove these yourself.",
-};
-
-const titles: Partial<Record<Page, string>> = {
-  ...kindTitles,
-  files: "Tracked files",
-  other: "Other apps",
-};
-
 export const ListPage = (props: { readonly page: Page }) => {
   const entries = useAtomValue(() => pageEntriesAtom(props.page));
   return (
-    <PageShell
-      title={titles[props.page] ?? ""}
-      about={
-        abouts[props.page] ??
-        `${entries().length} on this machine or on your list`
-      }
-    >
-      <Rows entries={entries()} />
-    </PageShell>
-  );
-};
-
-export const SearchPage = () => {
-  const found = useAtomValue(() => foundAtom);
-  const search = useAtomValue(() => searchAtom);
-  return (
-    <PageShell
-      title={
-        found().length === 0
-          ? `No match for "${search()}"`
-          : `Results for "${search()}"`
-      }
-      about={
-        found().length === 0 ? "Try another word." : `${found().length} found`
-      }
-    >
-      <Rows entries={found()} isSearch />
-    </PageShell>
+    <>
+      <h1 class="sr-only">{pageTitles[props.page]}</h1>
+      <ul class="-mx-2.5 grid grid-cols-[minmax(0,1fr)]">
+        <For each={entries()} keyed={(entry) => entry.id}>
+          {(entry) => <Row entry={entry()} />}
+        </For>
+      </ul>
+    </>
   );
 };

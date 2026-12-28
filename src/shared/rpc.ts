@@ -21,6 +21,8 @@ export class DotError extends Schema.TaggedError<
 /** The page sends this header with every call; see `cli/page.ts`. */
 export const tokenHeader = "x-dot-token";
 export const rpcPath = "/rpc";
+/** The page calls this when it is closed on purpose. */
+export const leavePath = "/leave";
 
 export class DotRpcs extends RpcGroup.make(
   Rpc.make("Overview", { error: DotError, success: Overview }),

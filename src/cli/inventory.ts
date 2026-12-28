@@ -460,7 +460,7 @@ export class Inventory extends Context.Service<
             const source = (yield* skillSources)[name] ?? "";
             return source
               ? agentsLine("skills", name, source)
-              : "Another app installed this skill, so dot can't install it on a new machine. Ignore it instead.";
+              : "Another app installed this skill, so only that app can bring it back.";
           }
           case "plugin": {
             const market = name.split("@").at(-1) ?? "";
@@ -480,7 +480,7 @@ export class Inventory extends Context.Service<
             return agentsLine("npm", name, "");
           }
           case "mcp": {
-            return "Copy this server into agents/mcp.toml to have it everywhere, or ignore it.";
+            return "To keep it, copy it into agents/mcp.toml.";
           }
           default: {
             return kind satisfies never;
@@ -663,12 +663,12 @@ export class Inventory extends Context.Service<
             return Effect.succeed<Item>({
               ...item,
               about: isGone
-                ? "The app was deleted, but Homebrew still lists it"
+                ? "Deleted, but still in Homebrew"
                 : (fact?.desc ?? ""),
               homepage: fact?.homepage ?? null,
               keep:
                 isGone && item.state === "unlisted"
-                  ? "There is no app left to keep. The command below makes Homebrew forget it."
+                  ? "The app is gone. Uninstall makes Homebrew forget it."
                   : item.keep,
               title: fact?.name?.[0] ?? item.name,
             });

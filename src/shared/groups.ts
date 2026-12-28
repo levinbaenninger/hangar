@@ -69,17 +69,13 @@ const aboutOf = (
   listed: ReadonlySet<string>
 ) => {
   if (name === "nvm") {
-    return "Vite+ already manages Node here";
+    return "Vite+ manages Node here";
   }
   const isOldVersion = items.every((item) => /@[\d.]+$/u.test(item.name));
   if (isOldVersion && listed.has(name)) {
-    return `${name} is on your list already`;
+    return `${name} is on your list`;
   }
-  const kept = items.filter((item) => typeof item.keep !== "string").length;
-  if (items.length > 2 && kept > 0 && kept < items.length) {
-    return `Keep lists the ${kept} that dot can install and ignores the other ${items.length - kept}`;
-  }
-  return firstSentence(items.find((item) => item.about !== "")?.about ?? "");
+  return items.length === 1 ? firstSentence(items[0]?.about ?? "") : "";
 };
 
 export const toGroups = (all: readonly Item[]): readonly Group[] => {
@@ -94,8 +90,10 @@ export const toGroups = (all: readonly Item[]): readonly Group[] => {
     ([name, items]) => {
       const about = aboutOf(name, items, listed);
       const kinds = describeKinds(items);
+      // The icon shows the kind of a single item.
+      const isSingle = items.length === 1 && about !== "";
       return {
-        about: about === "" ? kinds : `${kinds}. ${about}`,
+        about: isSingle ? about : [kinds, about].filter(Boolean).join(", "),
         id: `group ${name}`,
         items,
         title: titleOf(name, items),
