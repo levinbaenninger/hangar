@@ -187,6 +187,12 @@ const handlers = DotRpcs.toLayer(
     };
 
     return DotRpcs.of({
+      Assign: ({ item: { kind, name }, profile }) =>
+        kind === "app" || kind === "tool"
+          ? readable(lists.assign(kind, name, profile))
+          : Effect.fail(
+              new DotError({ message: `${name} can't have a profile.` })
+            ),
       Icons: () => readable(icons.all),
       Ignore: (item) => readable(inventory.ignore(item)),
       Keep: (item) => readable(inventory.keep(item)),
@@ -241,6 +247,7 @@ const handlers = DotRpcs.toLayer(
           )
         ),
       Undo: (line) => readable(lists.undo(line)),
+      UseProfiles: ({ profiles }) => readable(lists.useProfiles(profiles)),
     });
   })
 );

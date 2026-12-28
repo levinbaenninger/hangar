@@ -8,6 +8,7 @@ import {
   NetworkOverview,
   Overview,
   PortNumber,
+  Profile,
   Readable,
   Task,
   TaskEvent,
@@ -42,6 +43,16 @@ export class DotRpcs extends RpcGroup.make(
   Rpc.make("Keep", { error: DotError, payload: ItemKey, success: ListLine }),
   Rpc.make("Ignore", { error: DotError, payload: ItemKey, success: ListLine }),
   Rpc.make("Undo", { error: DotError, payload: ListLine }),
+  /** Says which profile wants an app or tool. Null is for every machine. */
+  Rpc.make("Assign", {
+    error: DotError,
+    payload: { item: ItemKey, profile: Schema.NullOr(Profile) },
+  }),
+  /** Says what this machine is used for. */
+  Rpc.make("UseProfiles", {
+    error: DotError,
+    payload: { profiles: Schema.Array(Profile) },
+  }),
   /** Pictures of the installed apps, as data URLs by item id. */
   Rpc.make("Icons", {
     error: DotError,

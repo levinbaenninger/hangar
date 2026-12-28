@@ -21,7 +21,7 @@ import type {
   Section,
   TrackedFile,
 } from "../shared/domain.ts";
-import { ListLine, shortName } from "../shared/domain.ts";
+import { ListLine, canHaveProfile, shortName } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
 import { Artifacts, Casks, appsOf } from "./casks.ts";
 import { makeReadData } from "./data.ts";
@@ -120,11 +120,16 @@ const removalOf = (
 interface Known extends Found {
   readonly ignored: Notes;
   readonly hosts: Notes;
+  /** Names that only another profile wants. */
+  readonly elsewhere: ReadonlySet<string>;
 }
 
 const stateOf = (name: string, known: Known): ItemState => {
   if (name in known.wanted) {
     return name in known.installed ? "listed" : "missing";
+  }
+  if (known.elsewhere.has(shortName(name))) {
+    return "elsewhere";
   }
   if (name in known.hosts) {
     return "included";
@@ -507,6 +512,19 @@ export class Inventory extends Context.Service<
         };
       });
 
+      /** Which items of a kind only one profile wants: name -> profile. */
+      const profilesOf = Effect.fnUntraced(function* (kind: Kind) {
+        if (!canHaveProfile(kind)) {
+          return new Map<string, string>();
+        }
+        const type = kind === "app" ? "cask " : "brew ";
+        return new Map(
+          [...(yield* lists.itemProfiles)]
+            .filter(([entry]) => entry.startsWith(type))
+            .map(([entry, profile]) => [entry.slice(type.length), profile])
+        );
+      });
+
       /** Skills of plugins, without those that are listed on their own too. */
       const bundledSkills = Effect.fnUntraced(function* (
         items: readonly Item[]
@@ -524,6 +542,7 @@ export class Inventory extends Context.Service<
             name: bundledName(one),
             note: `Comes with the plugin ${one.plugin}`,
             origin: one.plugin,
+            profile: null,
             remove: null,
             state: "included",
             title: one.name,
@@ -542,6 +561,13 @@ export class Inventory extends Context.Service<
         }
         const { installed, wanted } = result.success;
         const { hosts, origins } = yield* relations(kind, installed);
+        const profiles = yield* profilesOf(kind);
+        const here = yield* lists.profiles;
+        const elsewhere = new Set(
+          [...profiles]
+            .filter(([, profile]) => !here.includes(profile))
+            .map(([name]) => name)
+        );
         const names = [
           ...new Set([...Object.keys(wanted), ...Object.keys(installed)]),
         ].toSorted(byName);
@@ -549,6 +575,7 @@ export class Inventory extends Context.Service<
           names,
           Effect.fnUntraced(function* (name) {
             const state = stateOf(name, {
+              elsewhere,
               hosts,
               ignored,
               installed,
@@ -567,6 +594,7 @@ export class Inventory extends Context.Service<
               name,
               note: notes[state] ?? ((wanted[name] ?? "") || source),
               origin: origins[shortName(name)] ?? "",
+              profile: profiles.get(shortName(name)) ?? null,
               remove: removalOf(kind, state, source),
               state,
               title: name,
@@ -709,6 +737,11 @@ export class Inventory extends Context.Service<
             })
             .map((cask) => cask.token)
         );
+        const here = yield* lists.profiles;
+        const used = yield* lists.itemProfiles.pipe(
+          Effect.map((all) => [...all.values()]),
+          Effect.orElseSucceed((): string[] => [])
+        );
         const described = yield* Effect.forEach(found, (one) =>
           Effect.forEach(one.items, (item) => {
             if (item.kind === "skill") {
@@ -736,6 +769,10 @@ export class Inventory extends Context.Service<
           files,
           host: machine.host,
           otherApps: others,
+          profiles: {
+            all: [...new Set(["private", "work", ...used, ...here])],
+            here,
+          },
           sections: described,
         } satisfies Overview;
       });
@@ -748,6 +785,12 @@ export class Inventory extends Context.Service<
         if (!(name in installed) || name in wanted || name in ignored) {
           return yield* new DotError({
             message: `${name} is no longer waiting for a decision.`,
+          });
+        }
+        const profile = (yield* profilesOf(target.kind)).get(shortName(name));
+        if (profile !== undefined) {
+          return yield* new DotError({
+            message: `${name} is on the list for ${profile} already.`,
           });
         }
       });

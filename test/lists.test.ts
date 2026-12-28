@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  assignInBrewfile,
   brewfileHeadings,
+  brewfileProfiles,
   configHeadings,
   dropFromBrewfile,
   dropKey,
@@ -104,6 +106,62 @@ tdd = ""
 
     expect(headings.get("brew fzf")).toBe("Shell & Terminal");
     expect(headings.get("brew dotnet@8")).toBe("Languages");
+  });
+});
+
+const assign = (
+  type: "brew" | "cask",
+  name: string,
+  profile: string | null,
+  before = brewfile
+) => assignInBrewfile(before, type, name, profile) ?? "";
+
+describe("profiles in the Brewfile", () => {
+  it("adds one to a line, and keeps its condition and comment", () => {
+    const next = assign(
+      "brew",
+      "dotnet",
+      "work",
+      assign("cask", "hex", "work")
+    );
+
+    expect(next).toContain(
+      'cask "someone/tap/hex" if OS.mac? && profile?("work")\n'
+    );
+    expect(next).toContain(
+      '  brew "dotnet" if profile?("work") # the newest\n'
+    );
+    expect(next.match(/def profile\?/gu)).toHaveLength(1);
+    expect(brewfileProfiles(next)).toStrictEqual(
+      new Map([
+        ["brew dotnet", "work"],
+        ["cask hex", "work"],
+      ])
+    );
+  });
+
+  it("changes it, and takes it back", () => {
+    const work = assign(
+      "brew",
+      "dotnet",
+      "work",
+      assign("cask", "hex", "work")
+    );
+    const both = assign(
+      "brew",
+      "dotnet",
+      null,
+      assign("cask", "hex", null, work)
+    );
+
+    expect(assign("cask", "hex", "private", work)).toContain(
+      'if OS.mac? && profile?("private")\n'
+    );
+    expect(both.endsWith(brewfile)).toBeTruthy();
+  });
+
+  it("knows when there is no such line", () => {
+    expect(assignInBrewfile(brewfile, "brew", "hex", "work")).toBeUndefined();
   });
 });
 

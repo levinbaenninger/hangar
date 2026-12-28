@@ -4,6 +4,7 @@ import { For, Show, createMemo } from "solid-js";
 import { toBlocks } from "../shared/browse.ts";
 import type { Block, Row as Searchable } from "../shared/browse.ts";
 import type { ItemState, TrackedFile } from "../shared/domain.ts";
+import { profileTitle } from "../shared/domain.ts";
 import { firstSentence } from "../shared/groups.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
@@ -30,6 +31,7 @@ const marks: Partial<Record<ItemState, string>> = {
 };
 
 const itemChips: Record<ItemState, string> = {
+  elsewhere: "Not for this machine",
   ignored: "Ignored",
   included: "Included",
   listed: "On your list",
@@ -75,7 +77,10 @@ const appChip = ({ app }: Extract<Entry, { readonly type: "other" }>) => {
 const chipOf = (entry: Entry) => {
   switch (entry.type) {
     case "item": {
-      return itemChips[entry.item.state];
+      const { profile, state } = entry.item;
+      return state === "listed" && profile !== null
+        ? profileTitle(profile)
+        : itemChips[state];
     }
     case "file": {
       return fileChips[entry.file.type];
@@ -93,6 +98,7 @@ const chipOrder = [
   itemChips.unlisted,
   itemChips.missing,
   itemChips.listed,
+  itemChips.elsewhere,
   itemChips.ignored,
   itemChips.included,
   fileChips.file,
@@ -107,10 +113,17 @@ const chipOrder = [
 
 const toChips = (entries: readonly Entry[]) => {
   const byChip = Map.groupBy(entries, chipOf);
-  return chipOrder.map((label): Chip => ({
+  const profiles = [...byChip.keys()].filter(
+    (label) => !chipOrder.includes(label)
+  );
+  const labels: Record<string, string> = {
+    [movable]: "Can move",
+    ...(profiles.length > 0 && { [itemChips.listed]: "Every machine" }),
+  };
+  return [...chipOrder, ...profiles.toSorted()].map((label): Chip => ({
     count: byChip.get(label)?.length ?? 0,
     id: label,
-    label: label === movable ? "Can move" : label,
+    label: labels[label] ?? label,
   }));
 };
 
@@ -139,7 +152,7 @@ const toRow = (entry: Entry): EntryRow => ({
   title: entryName(entry),
   words:
     entry.type === "item"
-      ? `${entry.item.name} ${entry.item.about} ${entry.item.note}`
+      ? `${entry.item.name} ${entry.item.about} ${entry.item.note} ${entry.item.profile ?? ""}`
       : about(entry),
 });
 
@@ -164,6 +177,7 @@ const Row = (props: { readonly entry: Entry }) => {
     const item = ifType(props.entry, "item")?.item;
     return item && marks[item.state];
   };
+  const profile = () => ifType(props.entry, "item")?.item.profile;
   return (
     <li>
       <Item
@@ -188,6 +202,9 @@ const Row = (props: { readonly entry: Entry }) => {
             )}
           </Show>
         </ItemContent>
+        <Show when={profile()}>
+          {(name) => <Badge variant="secondary">{profileTitle(name())}</Badge>}
+        </Show>
         <Show when={mark()}>
           {(text) => (
             <Badge variant={text() === "Missing" ? "destructive" : "outline"}>

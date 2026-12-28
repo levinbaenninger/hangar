@@ -12,6 +12,7 @@ import {
   Section,
   useFilter,
 } from "./list.tsx";
+import { MachineProfiles } from "./profiles.tsx";
 import { useSettled } from "./settled.ts";
 import { useSharing } from "./sharing.ts";
 import { networkAtom } from "./state.ts";
@@ -44,8 +45,14 @@ const MachineRow = (props: { readonly peer: Peer; readonly now: number }) => {
   const isSoon = () => daysUntil(props.peer.keyExpiry, props.now) <= 30;
   const status = () =>
     props.peer.online ? "Online" : lastSeen(props.peer, props.now);
-  const about = () =>
-    `${osNames[props.peer.os] ?? props.peer.os}${props.peer.isSelf ? ", this one" : ""}`;
+  const about = () => {
+    const os = osNames[props.peer.os] ?? props.peer.os;
+    if (props.peer.isSelf) {
+      return `${os}, this one`;
+    }
+    // The Rex app signs in to Tailscale as a device of its own.
+    return props.peer.name.endsWith("-rex") ? `${os}, only for Rex` : os;
+  };
   return (
     <li>
       <ActionRow
@@ -72,6 +79,11 @@ const MachineRow = (props: { readonly peer: Peer; readonly now: number }) => {
             : status()}
         </span>
       </ActionRow>
+      <Show when={props.peer.isSelf}>
+        <div class="pb-2 pl-11.5">
+          <MachineProfiles />
+        </div>
+      </Show>
       <Show when={isSoon()}>
         <div class="grid pb-2 pl-13.5">
           <Show

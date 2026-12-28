@@ -159,7 +159,9 @@ const toEntries = (
   ...overview.sections.flatMap((section) =>
     section.items.map((item): Entry => {
       const id = itemId(item);
-      const state = decisions[id] ?? item.state;
+      // Only a kept item gets a profile, so that decision is old news.
+      const state =
+        item.state === "elsewhere" ? item.state : (decisions[id] ?? item.state);
       return { id, item: { ...item, state }, type: "item" };
     })
   ),
@@ -184,6 +186,12 @@ export const entriesAtom = Atom.make((get): readonly Entry[] =>
 
 export const itemsAtom = Atom.map(entriesAtom, (entries) =>
   entries.flatMap((entry) => (entry.type === "item" ? [entry.item] : []))
+);
+export const profilesAtom = Atom.map(overviewAtom, (result) =>
+  Option.match(AsyncResult.value(result), {
+    onNone: (): Overview["profiles"] => ({ all: [], here: [] }),
+    onSome: ({ profiles }) => profiles,
+  })
 );
 export const groupsAtom = Atom.map(itemsAtom, toGroups);
 export const missingAtom = Atom.map(itemsAtom, (items) =>
@@ -252,6 +260,8 @@ export const pageEntriesAtom = Atom.family((page: Page) =>
 export const keepAtom = DotClient.mutation("Keep");
 export const ignoreAtom = DotClient.mutation("Ignore");
 export const undoAtom = DotClient.mutation("Undo");
+export const assignAtom = DotClient.mutation("Assign");
+export const useProfilesAtom = DotClient.mutation("UseProfiles");
 export const shareAtom = DotClient.mutation("SharePort");
 export const openPermissionsAtom = DotClient.mutation("OpenPermissions");
 export const stopSharingAtom = DotClient.mutation("StopSharing");

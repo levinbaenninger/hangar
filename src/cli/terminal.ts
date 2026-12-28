@@ -1,8 +1,8 @@
 import { styleText } from "node:util";
 
-import { Clock, Console, Effect, Option, Ref, Result } from "effect";
+import { Clock, Console, Effect, Option, Ref, Result, Schema } from "effect";
 
-import { daysUntil, kindTitles, shortName } from "../shared/domain.ts";
+import { Profile, daysUntil, kindTitles, shortName } from "../shared/domain.ts";
 import type {
   ItemKey,
   ItemState,
@@ -164,6 +164,62 @@ export const add = Effect.fn("add")(function* (name: string) {
   }
 });
 
+export const assign = Effect.fn("assign")(function* (
+  names: readonly string[],
+  to: string
+) {
+  const lists = yield* Lists;
+  const isValid: boolean = to === "all" || Schema.is(Profile)(to);
+  if (!isValid) {
+    return yield* new DotError({
+      message: `'${to}' is no name for a profile. Use lower case, like work.`,
+    });
+  }
+  // The whole Brewfile, also what is for other machines only.
+  const entries = yield* lists.headings;
+  const found = names.map((name) => ({
+    kinds: (
+      [
+        ["app", "cask"],
+        ["tool", "brew"],
+      ] as const
+    ).flatMap(([kind, type]) =>
+      entries.has(`${type} ${shortName(name)}`) ? [kind] : []
+    ),
+    name,
+  }));
+  const unclear = found.find(({ kinds }) => kinds.length !== 1);
+  if (unclear) {
+    return yield* new DotError({
+      message:
+        unclear.kinds.length === 0
+          ? `no app or tool called '${unclear.name}' is in the Brewfile.`
+          : `'${unclear.name}' is both an app and a tool. Edit the Brewfile instead.`,
+    });
+  }
+  for (const { kinds, name } of found) {
+    for (const kind of kinds) {
+      yield* lists.assign(kind, name, to === "all" ? null : to);
+    }
+    yield* Console.log(`${name}: for ${to === "all" ? "every machine" : to}`);
+  }
+});
+
+export const profile = Effect.fn("profile")(function* (
+  profiles: readonly string[]
+) {
+  const lists = yield* Lists;
+  if (profiles.length > 0) {
+    yield* lists.useProfiles([...new Set(profiles)]);
+  }
+  const here = yield* lists.profiles;
+  yield* Console.log(
+    here.length > 0
+      ? `This machine is for: ${here.join(", ")}`
+      : "This machine has no profile. Set one with: dot profile private"
+  );
+});
+
 export const ignore = Effect.fn("ignore")(function* (name: string) {
   const inventory = yield* Inventory;
   // One line covers every item with that name.
@@ -220,13 +276,24 @@ export const listable = [
 const toList = ({ files, otherApps, sections }: Overview) => [
   ...sections.flatMap((section) =>
     section.items.map(
-      ({ about, homepage, kind, name, note, origin, state, title }) => ({
+      ({
         about,
         homepage,
         kind,
         name,
         note,
         origin,
+        profile: only,
+        state,
+        title,
+      }) => ({
+        about,
+        homepage,
+        kind,
+        name,
+        note,
+        origin,
+        profile: only,
         state,
         title,
       })

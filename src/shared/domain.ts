@@ -29,6 +29,7 @@ export const shortName = (name: string) =>
  * - `unlisted`: installed, on no list, waiting for a decision
  * - `ignored`: installed, and the user said it needs no list
  * - `included`: comes with an app or a plugin, so there is nothing to decide
+ * - `elsewhere`: installed, but its list wants it for another profile only
  */
 export const ItemState = Schema.Literals([
   "listed",
@@ -36,8 +37,21 @@ export const ItemState = Schema.Literals([
   "unlisted",
   "ignored",
   "included",
+  "elsewhere",
 ]);
 export type ItemState = typeof ItemState.Type;
+
+/** What a machine is used for, such as "work". */
+export const Profile = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/u))
+);
+
+/** `Work` for `work`. */
+export const profileTitle = (profile: string) =>
+  `${profile.slice(0, 1).toUpperCase()}${profile.slice(1)}`;
+
+/** Apps and tools can belong to one profile. The other lists have no such mark. */
+export const canHaveProfile = (kind: Kind) => kind === "app" || kind === "tool";
 
 /** One line in one of the lists. Adding and undoing both work on these. */
 export class ListLine extends Schema.Class<
@@ -60,6 +74,8 @@ export const Item = Schema.Struct({
   note: Schema.String,
   /** What it belongs with: a repo, a plugin, or a heading of the Brewfile. */
   origin: Schema.String,
+  /** The only profile that wants it, or null for every machine. */
+  profile: Schema.NullOr(Schema.String),
   /** What removing it means, or null when something else is in charge of it. */
   remove: Schema.NullOr(Schema.Literals(["uninstall", "unlist"])),
   state: ItemState,
@@ -112,6 +128,12 @@ export const Overview = Schema.Struct({
   files: Schema.Array(TrackedFile),
   host: Schema.String,
   otherApps: Schema.Array(OtherApp),
+  profiles: Schema.Struct({
+    /** Every profile there is to choose from. */
+    all: Schema.Array(Schema.String),
+    /** Those of this machine. */
+    here: Schema.Array(Schema.String),
+  }),
   sections: Schema.Array(Section),
 });
 export type Overview = typeof Overview.Type;

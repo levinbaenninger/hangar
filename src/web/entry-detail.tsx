@@ -8,6 +8,7 @@ import type {
   OtherApp,
   TrackedFile,
 } from "../shared/domain.ts";
+import { canHaveProfile } from "../shared/domain.ts";
 import { singular } from "../shared/groups.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -28,6 +29,7 @@ import {
   removePlan,
   useStart,
 } from "./plans.ts";
+import { ItemProfile } from "./profiles.tsx";
 import { entriesAtom, entryName, ifType, pageOf } from "./state.ts";
 import type { Entry } from "./state.ts";
 import { Command } from "./tips.tsx";
@@ -126,6 +128,7 @@ const Actions = (props: { readonly item: Item }) => {
 };
 
 const states: Record<Exclude<ItemState, "unlisted">, string> = {
+  elsewhere: "Not for this machine",
   ignored: "Ignored",
   included: "Needs no list",
   listed: "On your list",
@@ -146,13 +149,15 @@ const noteLabel = ({ kind, state }: Item) => {
   return kind === "npm" && state === "unlisted" ? "Version" : "Source";
 };
 
+const isOnList = ({ state }: Item) =>
+  state === "listed" || state === "missing" || state === "elsewhere";
+
 const itemFacts = (item: Item): readonly Fact[] => [
   // The buttons say that it is undecided.
   ...(item.state === "unlisted"
     ? []
     : [{ label: "Status", text: states[item.state] }]),
-  ...(typeof item.keep !== "string" &&
-  (item.state === "listed" || item.state === "missing")
+  ...(typeof item.keep !== "string" && isOnList(item)
     ? [{ label: "List", text: item.keep.file }]
     : []),
   ...(item.name.toLowerCase() === item.title.toLowerCase()
@@ -210,6 +215,9 @@ const ItemDetail = (props: { readonly item: Item }) => (
         <Rule />
       </Show>
       <Facts facts={itemFacts(props.item)} />
+    </Show>
+    <Show when={canHaveProfile(props.item.kind) && isOnList(props.item)}>
+      <ItemProfile item={props.item} />
     </Show>
     <RemoveButton item={props.item} />
     <Show when={readable(props.item)}>

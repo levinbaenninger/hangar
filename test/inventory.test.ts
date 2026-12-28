@@ -71,6 +71,37 @@ describe("what is installed", () => {
   );
 });
 
+describe("an app for another profile", () => {
+  it.effect("is no open question here, and stays on its list", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* Effect.gen(function* () {
+        const inventory = yield* Inventory;
+        const lists = yield* Lists;
+        yield* inventory.keep({ kind: "app", name: "figma" });
+        yield* lists.assign("app", "figma", "work");
+        yield* lists.useProfiles(["private"]);
+
+        expect(yield* names("app", "elsewhere")).toStrictEqual(["figma"]);
+        expect((yield* inventory.overview).profiles).toStrictEqual({
+          all: ["private", "work"],
+          here: ["private"],
+        });
+
+        const error = yield* Effect.flip(
+          inventory.keep({ kind: "app", name: "figma" })
+        );
+
+        expect(error.message).toContain("on the list for work");
+
+        yield* lists.useProfiles(["private", "work"]);
+
+        expect(yield* names("app", "elsewhere")).toStrictEqual([]);
+      }).pipe(Effect.provide(machine.layer));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
 describe("apps from elsewhere", () => {
   it.effect("include one in a folder that is named after it", () =>
     Effect.gen(function* () {

@@ -2,7 +2,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
-import { Kind, PortNumber } from "../shared/domain.ts";
+import { Kind, PortNumber, Profile } from "../shared/domain.ts";
 import { Casks } from "./casks.ts";
 import { Changes } from "./changes.ts";
 import { Contents } from "./contents.ts";
@@ -77,6 +77,30 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
     Command.make("add", { name }, (input) => Terminal.add(input.name)).pipe(
       Command.withDescription("Put something you installed on its list")
     ),
+    Command.make(
+      "assign",
+      {
+        names: Argument.String("name").pipe(
+          Argument.withDescription("Apps or tools, as `dot` shows them"),
+          Argument.variadic({ min: 1 })
+        ),
+        to: Flag.String("to").pipe(
+          Flag.withDescription("A profile like work, or all for every machine")
+        ),
+      },
+      (input) => Terminal.assign(input.names, input.to)
+    ).pipe(Command.withDescription("Say which profile an app or tool is for")),
+    Command.make(
+      "profile",
+      {
+        profiles: Argument.String("profile").pipe(
+          Argument.withDescription("What this machine is for, like work"),
+          Argument.withSchema(Profile),
+          Argument.variadic()
+        ),
+      },
+      (input) => Terminal.profile(input.profiles)
+    ).pipe(Command.withDescription("Show or set the profiles of this machine")),
     Command.make("ignore", { name }, (input) =>
       Terminal.ignore(input.name)
     ).pipe(Command.withDescription("Stop reporting something")),

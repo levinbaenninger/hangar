@@ -121,6 +121,74 @@ export const dropFromBrewfile = (
     })
     .join("\n");
 
+const profileCall = /profile\?\("(?<profile>[^"]*)"\)/u;
+
+/** `cask zoom` -> `work`, for each line that is not for every machine. */
+export const brewfileProfiles = (text: string) =>
+  new Map(
+    text.split("\n").flatMap((line) => {
+      const entry = brewfileEntry.exec(line)?.groups;
+      const profile = profileCall.exec(line)?.groups?.profile;
+      return entry && profile !== undefined
+        ? [[`${entry.type} ${shortName(entry.name ?? "")}`, profile] as const]
+        : [];
+    })
+  );
+
+/** What the Brewfile needs for a line that ends with `if profile?("work")`. */
+const profileMethod = `# A line that ends with \`if profile?("work")\` is only for machines with that
+# profile. \`dot profile\` shows and sets the profiles of a machine.
+def profile?(name)
+  file = File.expand_path("~/.config/dotfiles/profiles")
+  File.exist?(file) && File.read(file).split.include?(name)
+end
+`;
+
+const withProfile = (line: string, profile: string | null) => {
+  const [, code = "", comment = ""] =
+    /^(?<code>.*?)(?<comment>\s+#.*)?$/u.exec(line) ?? [];
+  const call = profileCall.source;
+  const plain = code
+    .replace(new RegExp(` && ${call}`, "u"), "")
+    .replace(new RegExp(` if ${call} && `, "u"), " if ")
+    .replace(new RegExp(` if ${call}`, "u"), "");
+  if (profile === null) {
+    return `${plain}${comment}`;
+  }
+  const joint = plain.includes(" if ") ? "&&" : "if";
+  return `${plain} ${joint} profile?("${profile}")${comment}`;
+};
+
+/** Says which profile a line is for. Undefined when there is no such line. */
+export const assignInBrewfile = (
+  text: string,
+  type: "brew" | "cask",
+  name: string,
+  profile: string | null
+) => {
+  let isFound = false;
+  const next = text
+    .split("\n")
+    .map((line) => {
+      const entry = brewfileEntry.exec(line)?.groups;
+      if (
+        entry?.type !== type ||
+        shortName(entry.name ?? "") !== shortName(name)
+      ) {
+        return line;
+      }
+      isFound = true;
+      return withProfile(line, profile);
+    })
+    .join("\n");
+  if (!isFound) {
+    return;
+  }
+  return profile === null || next.includes("def profile?")
+    ? next
+    : `${profileMethod}\n${next}`;
+};
+
 /** The comment right above a block of lines says what they are for. */
 export const brewfileHeadings = (text: string) => {
   const headings = new Map<string, string>();
@@ -242,6 +310,22 @@ export class Lists extends Context.Service<
       ReadonlyMap<string, string>,
       Unreadable
     >;
+    /** Says which profile wants an app or tool, or null for every machine. */
+    readonly assign: (
+      kind: "app" | "tool",
+      name: string,
+      profile: string | null
+    ) => Effect.Effect<void, Unreadable>;
+    /** `cask zoom` -> the only profile that wants it. */
+    readonly itemProfiles: Effect.Effect<
+      ReadonlyMap<string, string>,
+      Unreadable
+    >;
+    /** What this machine is used for. It stays on this machine. */
+    readonly profiles: Effect.Effect<readonly string[]>;
+    readonly useProfiles: (
+      profiles: readonly string[]
+    ) => Effect.Effect<void, Unreadable>;
     /** `brew jq` or `cask zed` -> the heading it stands under. */
     readonly headings: Effect.Effect<ReadonlyMap<string, string>, Unreadable>;
   }
@@ -368,16 +452,56 @@ export class Lists extends Context.Service<
         }
       });
 
+      const assign = Effect.fn("Lists.assign")(
+        (kind: "app" | "tool", name: string, profile: string | null) =>
+          edit("Brewfile", (content) => {
+            const type = kind === "app" ? "cask" : "brew";
+            const next = assignInBrewfile(content, type, name, profile);
+            return next === undefined
+              ? Effect.fail(
+                  new Unreadable({
+                    message: `${name} is not in the Brewfile. Add it first.`,
+                  })
+                )
+              : Effect.succeed(next);
+          })
+      );
+
+      const profileFile = machine.at("~/.config/dotfiles/profiles");
+      const useProfiles = Effect.fn("Lists.useProfiles")(
+        (names: readonly string[]) =>
+          fs
+            .makeDirectory(machine.at("~/.config/dotfiles"), {
+              recursive: true,
+            })
+            .pipe(
+              Effect.andThen(
+                fs.writeFileString(
+                  profileFile,
+                  names.map((name) => `${name}\n`).join("")
+                )
+              ),
+              Effect.mapError(unreadable("profiles"))
+            )
+      );
+
       return Lists.of({
         agents: load("agents.toml", AgentsToml),
+        assign,
         brewfile: file("Brewfile"),
         drop,
         fileHeadings: text("config.toml").pipe(Effect.map(configHeadings)),
         headings: text("Brewfile").pipe(Effect.map(brewfileHeadings)),
+        itemProfiles: text("Brewfile").pipe(Effect.map(brewfileProfiles)),
         mcp: load("agents/mcp.toml", McpToml).pipe(
           Effect.map((all) => all.mcp_servers)
         ),
         mcpFile: file("agents/mcp.toml"),
+        // Without the file nobody has said yet what this machine is for.
+        profiles: fs.readFileString(profileFile).pipe(
+          Effect.map((content) => content.split(/\s+/u).filter(Boolean)),
+          Effect.orElseSucceed(() => [])
+        ),
         shares: load("shares.toml", SharesToml),
         trackedFiles: load("config.toml", ConfigToml).pipe(
           Effect.map((config) =>
@@ -391,6 +515,7 @@ export class Lists extends Context.Service<
           )
         ),
         undo,
+        useProfiles,
         write,
       });
     })
