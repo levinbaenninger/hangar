@@ -20,7 +20,7 @@ This is the `dot` branch of `dotfiles-sync`. mise writes the `main` branch, so n
 
 `vp run start` writes to your real lists when you click Keep or Ignore. Uninstalling an app or tool is real everywhere, also in the sandbox: Homebrew has no copy. Skills are safe to remove there.
 
-macOS lets a program change apps only with the App Management permission, and gives `dot` that of the app it was started from. An app you just installed yourself is exempt, so a test with one proves nothing about the others.
+macOS lets a program change apps only with the App Management permission, and gives `dot` that of the app it was started from. A test with an app that `dot` or its terminal installed proves little: Itsycal, installed that way, could be moved while Rex was refused.
 
 ## Where things are
 

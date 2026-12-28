@@ -25,6 +25,7 @@ import { ListLine, shortName } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
 import { Artifacts, Casks, appsOf } from "./casks.ts";
 import { makeReadData } from "./data.ts";
+import { maskWord } from "./definitions.ts";
 import { McpServer as McpServerSchema, Lists, agentsLine } from "./lists.ts";
 import type { McpServer } from "./lists.ts";
 import { Machine } from "./machine.ts";
@@ -89,8 +90,11 @@ export const claudeServer = (server: McpServer) =>
       }
     : { type: "http", url: server.url };
 
-const describeServer = (server: McpServer) =>
-  server.url ?? [server.command ?? "", ...(server.args ?? [])].join(" ");
+/** One line for a list, which must not show the secrets of a server either. */
+const describeServer = ({ args = [], command = "", url }: McpServer) =>
+  [url ?? command, ...(url === undefined ? args : [])]
+    .map((word, index, all) => maskWord(word, all[index - 1]))
+    .join(" ");
 
 const serverNotes = (
   servers: readonly (readonly [string, McpServer])[]

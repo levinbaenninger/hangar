@@ -108,9 +108,7 @@ interface Address {
 const shareAddress = (share: Share, self: string): Address => {
   const isHere = share.machine === self;
   const program = share.program || `Port ${share.port}`;
-  const madeBy = share.isApp
-    ? "set up by the app, in its own settings"
-    : "set up with tailscale serve, not by Hangar";
+  const madeBy = "set up in Tailscale, not by Hangar";
   return {
     isOff: !share.active,
     name: isHere ? program : share.machine,

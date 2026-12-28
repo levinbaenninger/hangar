@@ -442,7 +442,9 @@ export class Network extends Context.Service<
           [lists.shares, serveStatus, localPorts(self, tailnet)],
           { concurrency: "unbounded" }
         );
-        const programs = new Map(ports.map((entry) => [entry.port, entry]));
+        const programs = new Map(
+          ports.map((entry) => [entry.port, entry.program])
+        );
         const wanted = wantedBy(all, name);
         const isActive = new Set(active.map(({ port }) => port));
         const here = [
@@ -452,11 +454,10 @@ export class Network extends Context.Service<
             .map((entry) => ({ ...entry, active: false, target: entry.port })),
         ].map((entry): Share => ({
           active: entry.active,
-          isApp: programs.get(entry.target)?.isApp ?? false,
           machine: name,
           onList: wanted.some(({ port }) => port === entry.port),
           port: entry.port,
-          program: programs.get(entry.target)?.program ?? "",
+          program: programs.get(entry.target) ?? "",
           protocol: entry.protocol,
           url: address(name, tailnet, entry),
         }));
@@ -466,7 +467,6 @@ export class Network extends Context.Service<
             wantedBy(all, other).map((entry): Share => ({
               ...entry,
               active: true,
-              isApp: false,
               machine: other,
               onList: true,
               program: "",

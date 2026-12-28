@@ -334,6 +334,24 @@ describe("looking into a file or skill", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
+  it.effect("hides them in the lists too", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* machine.write(
+        "~/.config/mise/agents/mcp.toml",
+        '[mcp_servers.x]\ncommand = "x"\nargs = ["--api-key", "abc", "--fast"]\n'
+      );
+      const sections = yield* Inventory.use(
+        (inventory) => inventory.sections
+      ).pipe(Effect.provide(machine.layer));
+      const server = sections
+        .flatMap((section) => section.items)
+        .find(({ kind, name }) => kind === "mcp" && name === "x");
+
+      expect(server?.note).toBe("x --api-key •••••• --fast");
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   it("hides the secrets of an MCP server, and only those", () => {
     expect(
       mask({

@@ -17,6 +17,14 @@ const maskText = (text: string) =>
     .replaceAll(/(?<name>\bBearer\s+)\S+/giu, `$<name>${hidden}`)
     .replaceAll(/(?<name>:\/\/[^/\s:@]+:)[^/\s@]+@/gu, `$<name>${hidden}@`);
 
+/** One word of a command. `--api-key` is followed by the key itself. */
+export const maskWord = (word: string, before: unknown) =>
+  typeof before === "string" &&
+  /^--?[\w-]+$/u.test(before) &&
+  secretName.test(before)
+    ? hidden
+    : maskText(word);
+
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -26,15 +34,11 @@ export const mask = (value: unknown, isSecret = false): unknown => {
     return isSecret ? hidden : maskText(value);
   }
   if (Array.isArray(value)) {
-    return value.map((one: unknown, index) => {
-      const before: unknown = value[index - 1];
-      // `--api-key`, followed by the key itself.
-      const isAfterFlag =
-        typeof before === "string" &&
-        /^--?[\w-]+$/u.test(before) &&
-        secretName.test(before);
-      return mask(one, isSecret || isAfterFlag);
-    });
+    return value.map((one: unknown, index) =>
+      typeof one === "string" && !isSecret
+        ? maskWord(one, value[index - 1])
+        : mask(one, isSecret)
+    );
   }
   if (!isRecord(value)) {
     return value;

@@ -148,8 +148,6 @@ export const PortNumber = Schema.Int.pipe(
 
 /** A port that other machines can open through Tailscale. */
 export const Share = Schema.Struct({
-  /** True when an app listens there, which then usually shared it itself. */
-  isApp: Schema.Boolean,
   /** False when it is on the list of this machine but not shared right now. */
   active: Schema.Boolean,
   machine: Schema.String,

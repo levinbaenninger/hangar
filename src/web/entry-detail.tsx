@@ -289,7 +289,7 @@ const OtherDetail = (props: { readonly app: OtherApp }) => {
                 <Task
                   title="Move to Homebrew"
                   command={moveCommand(props.app.name)}
-                  note="Runs its installer again, which closes the app and asks for your password. Your settings stay."
+                  note="Runs Homebrew's installer over the app. It asks for your password, and may update the app."
                 />
               </Show>
             }
