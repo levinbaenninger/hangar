@@ -48,6 +48,13 @@ const uninstall = (
   }
 };
 
+/** What Homebrew needs to hear when an app is there already. */
+const flags = {
+  adopt: ["--adopt"],
+  install: [],
+  replace: ["--force"],
+} as const;
+
 /** Uninstalls things, and hands apps over to Homebrew. */
 export class Changes extends Context.Service<
   Changes,
@@ -206,16 +213,15 @@ export class Changes extends Context.Service<
           })
         );
         // An installer runs as root, which may change any app.
-        const adopted = casks.filter(({ needsTerminal }) => !needsTerminal);
-        if (adopted.length > 0) {
+        const changed = casks.filter(({ way }) => way !== "install");
+        if (changed.length > 0) {
           const paths = yield* inventory.appPaths;
           yield* permission.toChange(
-            adopted.flatMap(({ app }) => paths[`other ${app}`] ?? [])
+            changed.flatMap(({ app }) => paths[`other ${app}`] ?? [])
           );
         }
-        for (const { name: cask, needsTerminal } of casks) {
-          const how = needsTerminal ? [] : ["--adopt"];
-          if (yield* run("brew", "install", "--cask", ...how, cask)) {
+        for (const { name: cask, way } of casks) {
+          if (yield* run("brew", "install", "--cask", ...flags[way], cask)) {
             yield* inventory.forget;
             yield* (
               inventory

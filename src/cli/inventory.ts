@@ -202,6 +202,32 @@ export class Inventory extends Context.Service<
           Effect.cachedInvalidateWithTTL("30 seconds")
         );
 
+      /**
+       * An app, or the app of a folder that is named after it. `Adobe
+       * Illustrator 2027/Adobe Illustrator.app` goes by the name of its folder.
+       */
+      const appIn = (
+        folder: string,
+        name: string
+      ): Effect.Effect<readonly (readonly [string, string])[]> => {
+        const inside = path.join(folder, name);
+        if (name.endsWith(".app")) {
+          return Effect.succeed([[name, inside]]);
+        }
+        return fs.readDirectory(inside).pipe(
+          Effect.orElseSucceed((): string[] => []),
+          Effect.map((names) =>
+            names
+              .filter(
+                (one) =>
+                  one.endsWith(".app") && name.startsWith(one.slice(0, -4))
+              )
+              .slice(0, 1)
+              .map((one) => [`${name}.app`, path.join(inside, one)] as const)
+          )
+        );
+      };
+
       /** App name -> its path, wherever it is installed. */
       const installedApps = Effect.gen(function* () {
         const folders = machine.isMac
@@ -210,11 +236,12 @@ export class Inventory extends Context.Service<
         const found = yield* Effect.forEach(folders, (folder) =>
           fs.readDirectory(folder).pipe(
             Effect.orElseSucceed(() => []),
-            Effect.map((names) =>
-              names
-                .filter((name) => name.endsWith(".app"))
-                .map((name) => [name, path.join(folder, name)] as const)
-            )
+            Effect.flatMap((names) =>
+              Effect.forEach(names, (name) => appIn(folder, name), {
+                concurrency: 8,
+              })
+            ),
+            Effect.map((apps) => apps.flat())
           )
         );
         return new Map(found.flat());

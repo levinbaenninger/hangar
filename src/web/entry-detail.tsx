@@ -279,7 +279,7 @@ const OtherDetail = (props: { readonly app: OtherApp }) => {
                 fallback={
                   <Button
                     onClick={() => {
-                      start(movePlan([props.app.name]));
+                      start(movePlan([props.app]));
                     }}
                   >
                     Move to Homebrew
@@ -289,7 +289,7 @@ const OtherDetail = (props: { readonly app: OtherApp }) => {
                 <Task
                   title="Move to Homebrew"
                   command={moveCommand(props.app.name)}
-                  note="Runs Homebrew's installer over the app. It asks for your password, and may update the app."
+                  note={`${found().change} It asks for your password.`}
                 />
               </Show>
             }

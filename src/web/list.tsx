@@ -95,6 +95,8 @@ const FilterBar = (props: { readonly chips: readonly Chip[] }) => {
     all(),
     ...props.chips.filter(({ count, id }) => count > 0 || id === filter.only()),
   ];
+  /** With a single kind of thing, every choice would show the same. */
+  const isUseful = () => shown().length > 2 || filter.only() !== "";
   return (
     <div class="grid gap-2">
       <InputGroup>
@@ -119,20 +121,22 @@ const FilterBar = (props: { readonly chips: readonly Chip[] }) => {
           <Kbd>/</Kbd>
         </InputGroupAddon>
       </InputGroup>
-      <fieldset class="-mx-1 flex flex-wrap gap-0.5">
-        <legend class="sr-only">Show only</legend>
-        <For each={shown()} keyed={({ id }) => id}>
-          {(chip) => (
-            <ChipButton
-              chip={chip()}
-              isActive={filter.only() === chip().id}
-              onClick={() => {
-                filter.setOnly(filter.only() === chip().id ? "" : chip().id);
-              }}
-            />
-          )}
-        </For>
-      </fieldset>
+      <Show when={isUseful()}>
+        <fieldset class="-mx-1 flex flex-wrap gap-0.5">
+          <legend class="sr-only">Show only</legend>
+          <For each={shown()} keyed={({ id }) => id}>
+            {(chip) => (
+              <ChipButton
+                chip={chip()}
+                isActive={filter.only() === chip().id}
+                onClick={() => {
+                  filter.setOnly(filter.only() === chip().id ? "" : chip().id);
+                }}
+              />
+            )}
+          </For>
+        </fieldset>
+      </Show>
     </div>
   );
 };

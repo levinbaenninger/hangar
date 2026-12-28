@@ -54,18 +54,16 @@ const about = (entry: Entry) => {
     const kind = type === "folder" ? "Folder" : "Not on this machine";
     return changedAt === null ? kind : date.format(changedAt);
   }
-  return entry.app.cask?.hurdle ?? entry.app.cask?.about ?? "";
+  const { cask } = entry.app;
+  return cask?.hurdle ?? firstSentence(cask?.about ?? "");
 };
 
 const movable = "Can move to Homebrew";
 
 /** Where an app stands that Homebrew did not install. */
 const appChip = ({ app }: Extract<Entry, { readonly type: "other" }>) => {
-  if (app.isFromStore) {
-    return "App Store";
-  }
   if (app.cask === null) {
-    return "Not in Homebrew";
+    return app.isFromStore ? "Only in the App Store" : "Not in Homebrew";
   }
   if (app.cask.hurdle !== null) {
     return "Can't move";
@@ -103,7 +101,7 @@ const chipOrder = [
   movable,
   "Move in a terminal",
   "Can't move",
-  "App Store",
+  "Only in the App Store",
   "Not in Homebrew",
 ];
 
@@ -221,7 +219,13 @@ const BlockAction = (props: { readonly block: Block<EntryRow> }) => {
           size="sm"
           variant="outline"
           onClick={() => {
-            start(movePlan(props.block.rows.map(({ title }) => title)));
+            start(
+              movePlan(
+                props.block.rows.flatMap(({ entry }) =>
+                  entry.type === "other" ? [entry.app] : []
+                )
+              )
+            );
           }}
         >
           Move all
@@ -260,7 +264,12 @@ export const ListPage = (props: { readonly page: Page }) => {
   const filter = useFilter();
   const blocks = createMemo(() =>
     // Groups come from the whole list, so filtering doesn't move things around.
-    toBlocks(entries().map(toRow), chipOrder)
+    toBlocks(
+      entries().map(toRow),
+      chipOrder,
+      // Skills are grouped by repo, and one skill makes no group.
+      () => props.page !== "skill"
+    )
       .map((block) => ({
         ...block,
         rows: block.rows.filter(({ entry, origin, title, words }) =>

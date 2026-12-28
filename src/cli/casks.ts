@@ -54,6 +54,7 @@ interface Installed {
   readonly bundleId: string;
   /** Its file name, such as `Zed.app`. */
   readonly file: string;
+  readonly isFromStore: boolean;
   readonly path: string;
   readonly version: string;
 }
@@ -68,6 +69,11 @@ const vendorOf = (bundleId: string) => {
   const parts = bundleId.split(".");
   return parts.slice(0, parts[1] === "github" ? 3 : 2).join(".");
 };
+
+/** An installer Homebrew can run without anybody clicking through it. */
+const runsAlone = (artifact: Published["artifacts"][number]) =>
+  "pkg" in artifact ||
+  ("installer" in artifact && JSON.stringify(artifact).includes('"script"'));
 
 const mentions = ({ artifacts }: Published, id: string) => {
   const literal = id.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
@@ -153,6 +159,37 @@ const plainVersion = (version: string) =>
 const isNewer = (a: string, b: string) =>
   a.localeCompare(b, "en", { numeric: true }) > 0;
 
+const versionsOf = (cask: Published, installed: Installed) => ({
+  ours: plainVersion(installed.version),
+  theirs: plainVersion(cask.bundle_short_version ?? cask.version),
+});
+
+/** Apps that install and update others. Homebrew would only get in their way. */
+const managers = [
+  {
+    cask: "jetbrains-toolbox",
+    isIts: (app: Installed, shared: string) =>
+      !app.path.startsWith(`${shared}/`) &&
+      /^com\.(?:jetbrains\.|google\.android\.studio)/u.test(app.bundleId),
+    name: "JetBrains Toolbox",
+  },
+  {
+    cask: "adobe-creative-cloud",
+    isIts: (app: Installed) => app.bundleId.startsWith("com.adobe."),
+    name: "Creative Cloud",
+  },
+];
+
+/** Some vendors use another ID in the App Store: `com.onedrive-mac`. */
+const hasOwnData = (cask: Published, { bundleId, isFromStore }: Installed) => {
+  const plain = bundleId.replace(/-[^-.]+$/u, "");
+  return (
+    isFromStore &&
+    plain !== bundleId &&
+    JSON.stringify(cask.artifacts).includes(`"${plain}"`)
+  );
+};
+
 /** Why Homebrew can't take over an app as it is now. */
 export const hurdleOf = (
   cask: Published,
@@ -167,25 +204,59 @@ export const hurdleOf = (
     }
     return `It is discontinued. ${next} replaces it${others.has(next) ? ", and you have that already" : ""}.`;
   }
+  const manager = managers.find(
+    (one) => others.has(one.cask) && one.isIts(installed, shared)
+  );
+  if (manager) {
+    return `${manager.name} installs and updates it.`;
+  }
   if (!installed.path.startsWith(`${shared}/`)) {
     return "It is in your own Applications folder. Homebrew would install a second copy.";
   }
-  const theirs = plainVersion(cask.bundle_short_version ?? cask.version);
-  const ours = plainVersion(installed.version);
+  if (isPackage(cask) && !cask.artifacts.some(runsAlone)) {
+    return "Homebrew only downloads its installer.";
+  }
+  if (hasOwnData(cask, installed)) {
+    return "The App Store version keeps its own data. You would set it up again.";
+  }
+  const { ours, theirs } = versionsOf(cask, installed);
+  // Adopting leaves the app as it is, so an older version does no harm there.
+  const isAdopted = !(isPackage(cask) || installed.isFromStore);
+  return isNewer(ours, theirs) && !(isAdopted && cask.auto_updates === true)
+    ? `Homebrew still has the older version ${theirs}.`
+    : null;
+};
+
+/** How Homebrew takes over an app that has no hurdle. */
+export const wayOf = (
+  cask: Published,
+  installed: Installed
+): Pick<NonNullable<OtherApp["cask"]>, "change" | "needsTerminal" | "way"> => {
+  const { ours, theirs } = versionsOf(cask, installed);
+  const change = installed.isFromStore
+    ? "Replaces the App Store version. A purchase there may not carry over."
+    : "";
   if (isPackage(cask)) {
-    if (!cask.artifacts.some((artifact) => "pkg" in artifact)) {
-      return "Homebrew only downloads its installer.";
-    }
-    return isNewer(ours, theirs)
-      ? `Homebrew still has the older version ${theirs}.`
-      : null;
+    return {
+      change:
+        change ||
+        "Runs Homebrew's installer over the app, which may update it.",
+      needsTerminal: true,
+      way: "install",
+    };
   }
-  if (cask.auto_updates === true || theirs === ours) {
-    return null;
+  if (installed.isFromStore) {
+    // The App Store installs as root.
+    return { change, needsTerminal: true, way: "replace" };
   }
-  return isNewer(theirs, ours)
-    ? `Update it from ${ours} to ${theirs} first. Homebrew needs the same version.`
-    : `Homebrew still has the older version ${theirs}.`;
+  if (cask.auto_updates !== true && isNewer(theirs, ours)) {
+    return {
+      change: `Replaces version ${ours} with ${theirs}.`,
+      needsTerminal: false,
+      way: "replace",
+    };
+  }
+  return { change, needsTerminal: false, way: "adopt" };
 };
 
 /** Finds apps in Homebrew that were installed without it. */
@@ -296,12 +367,10 @@ export class Casks extends Context.Service<
               .exists(path.join(app, "Contents/_MASReceipt"))
               .pipe(Effect.orElseSucceed(() => false));
             const name = file.replace(/\.app$/u, "");
-            if (isFromStore) {
-              return { cask: null, isFromStore, name } satisfies OtherApp;
-            }
             const installed = {
               bundleId: yield* plist(app, "CFBundleIdentifier"),
               file,
+              isFromStore,
               path: app,
               version: yield* plist(app, "CFBundleShortVersionString"),
             };
@@ -318,7 +387,7 @@ export class Casks extends Context.Service<
                       present
                     ),
                     name: cask.token,
-                    needsTerminal: isPackage(cask),
+                    ...wayOf(cask, installed),
                   }
                 : null,
               isFromStore,

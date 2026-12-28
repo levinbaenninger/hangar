@@ -83,7 +83,10 @@ export class Icons extends Context.Service<
         const found = yield* Effect.forEach(
           Object.entries(yield* inventory.appPaths),
           ([id, app]) =>
-            convert(app, path.join(cache, `${path.basename(app)}.png`)).pipe(
+            convert(
+              app,
+              path.join(cache, `${encodeURIComponent(id)}.png`)
+            ).pipe(
               Effect.map((icon) => [[id, icon] as const]),
               Effect.orElseSucceed((): (readonly [string, string])[] => [])
             ),

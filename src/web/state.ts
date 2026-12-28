@@ -62,7 +62,6 @@ export const entryName = (entry: Entry) => {
 /** Calls that change something name these keys, so what they changed is loaded again. */
 export const overviewKeys = ["overview"];
 export const networkKeys = ["network"];
-const iconKeys = ["icons"];
 
 /** Counts how often the user came back to this page. */
 const returnsAtom = Atom.readable((get) => {
@@ -91,7 +90,8 @@ export const networkAtom = DotClient.query("Network", undefined, {
 }).pipe(Atom.keepAlive);
 
 export const iconsAtom = Atom.map(
-  DotClient.query("Icons", undefined, { reactivityKeys: iconKeys }).pipe(
+  DotClient.query("Icons", undefined, { reactivityKeys: overviewKeys }).pipe(
+    Atom.makeRefreshOnSignal(returnsAtom),
     Atom.keepAlive
   ),
   (result) =>
@@ -299,7 +299,7 @@ export const taskAtom = DotClient.runtime
       Stream.unwrap(
         DotClient.use((client) => Effect.succeed(client("Perform", { task })))
       ).pipe(Stream.scan(() => emptyLog, addToLog)),
-    { reactivityKeys: [...overviewKeys, ...networkKeys, ...iconKeys] }
+    { reactivityKeys: [...overviewKeys, ...networkKeys] }
   )
   .pipe(Atom.keepAlive);
 

@@ -30,6 +30,14 @@ describe("a long list", () => {
     expect(names(rows, ["y"])).toStrictEqual(["y: c d", "x: a b"]);
   });
 
+  it("keeps a heading the user wrote, even over one row", () => {
+    const rows = [row("a", "Fonts"), row("b")];
+
+    expect(
+      toBlocks(rows, [], () => true).map(({ title }) => title)
+    ).toStrictEqual(["Fonts", "Other"]);
+  });
+
   it("finds words anywhere, in any order", () => {
     const tdd = row("tdd", "mattpocock/skills", "Test first, Codex only");
 

@@ -92,12 +92,15 @@ export const OtherApp = Schema.Struct({
   cask: Schema.NullOr(
     Schema.Struct({
       about: Schema.String,
+      /** What happens to the app itself, or empty when it stays as it is. */
+      change: Schema.String,
       homepage: Schema.String,
       /** Why Homebrew can't take the app over as it is now. */
       hurdle: Schema.NullOr(Schema.String),
       name: Schema.String,
-      /** Homebrew runs an installer for it, which asks for a password. */
+      /** Only root may do it, so it asks for a password. */
       needsTerminal: Schema.Boolean,
+      way: Schema.Literals(["adopt", "replace", "install"]),
     })
   ),
   isFromStore: Schema.Boolean,

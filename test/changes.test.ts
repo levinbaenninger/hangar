@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref, Stream } from "effect";
 
-import { hurdleOf, pickCask } from "../src/cli/casks.ts";
+import { hurdleOf, pickCask, wayOf } from "../src/cli/casks.ts";
 import { Changes } from "../src/cli/changes.ts";
 import { Contents } from "../src/cli/contents.ts";
 import { mask } from "../src/cli/definitions.ts";
@@ -248,7 +248,12 @@ describe("moving an app to Homebrew", () => {
       deprecation_replacement_cask: "chatgpt",
     };
     const app = { bundleId: "com.codex", file: "Codex.app" };
-    const installed = { ...app, path: "/Applications/Codex.app", version: "1" };
+    const installed = {
+      ...app,
+      isFromStore: false,
+      path: "/Applications/Codex.app",
+      version: "1",
+    };
 
     expect(pickCask([old], [], app)).toBe(old);
     expect(
@@ -259,7 +264,7 @@ describe("moving an app to Homebrew", () => {
   it.each([
     [true, "1.0", "/Applications", null],
     [false, "2.0", "/Applications", null],
-    [false, "1.0", "/Applications", "Update it from 1.0 to 2.0 first"],
+    [false, "1.0", "/Applications", null],
     [false, "3.0", "/Applications", "older version 2.0"],
     [false, "v2.0 (7)", "/Applications", null],
     [true, "2.0", "/Users/me/Applications", "second copy"],
@@ -271,6 +276,7 @@ describe("moving an app to Homebrew", () => {
         {
           bundleId: "com.a",
           file: "A.app",
+          isFromStore: false,
           path: `${folder}/A.app`,
           version,
         },
@@ -281,6 +287,66 @@ describe("moving an app to Homebrew", () => {
       expect(hurdle === null).toBe(expected === null);
     }
   );
+
+  it.each([
+    ["1.0", false, "replace", false],
+    ["2.0", false, "adopt", false],
+    ["2.0", true, "replace", true],
+  ] as const)(
+    "version %s, from the App Store %s: %s",
+    (version, isFromStore, way, needsTerminal) => {
+      const installed = {
+        bundleId: "com.a",
+        file: "A.app",
+        isFromStore,
+        path: "/Applications/A.app",
+        version,
+      };
+
+      const manual = { ...cask("a", "A.app", "com.a"), auto_updates: false };
+
+      expect(wayOf(manual, installed)).toMatchObject({
+        needsTerminal,
+        way,
+      });
+      expect(wayOf(packageCask("a", "com.a"), installed)).toMatchObject({
+        needsTerminal: true,
+        way: "install",
+      });
+    }
+  );
+
+  it("does not swap an App Store app for one that starts from scratch", () => {
+    const drive = packageCask("drive", "com.drive");
+    const installed = {
+      bundleId: "com.drive-mac",
+      file: "Drive.app",
+      isFromStore: true,
+      path: "/Applications/Drive.app",
+      version: "1.0",
+    };
+
+    expect(hurdleOf(drive, installed, "/Applications")).toContain("own data");
+    expect(
+      hurdleOf(drive, { ...installed, bundleId: "com.drive" }, "/Applications")
+    ).toBeNull();
+  });
+
+  it("leaves apps to the program that installs and updates them", () => {
+    const reader = packageCask("reader", "com.adobe.reader");
+    const installed = {
+      bundleId: "com.adobe.reader",
+      file: "Reader.app",
+      isFromStore: false,
+      path: "/Applications/Reader.app",
+      version: "1.0",
+    };
+    const hurdle = (...present: string[]) =>
+      hurdleOf(reader, installed, "/Applications", new Set(present));
+
+    expect(hurdle()).toBeNull();
+    expect(hurdle("adobe-creative-cloud")).toContain("Creative Cloud");
+  });
 });
 
 describe("looking into a file or skill", () => {

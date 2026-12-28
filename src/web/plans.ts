@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-solid";
 
 import { shortName } from "../shared/domain.ts";
-import type { Item } from "../shared/domain.ts";
+import type { Item, OtherApp } from "../shared/domain.ts";
 import { singular } from "../shared/groups.ts";
 import { planAtom, taskAtom } from "./state.ts";
 import type { Plan } from "./state.ts";
@@ -100,12 +100,26 @@ const quoted = (name: string) =>
 
 export const moveCommand = (app: string) => `dot move ${quoted(app)}`;
 
-export const movePlan = (apps: readonly string[]): Plan => {
+const moveNote = (apps: readonly OtherApp[]) => {
+  const changed = apps.filter(({ cask }) => cask?.way === "replace");
+  const [only] = changed;
+  if (!only) {
+    return "The app and its data stay as they are. Homebrew only takes over, which means downloading it once. It goes on your list too.";
+  }
+  const what =
+    apps.length === 1
+      ? (only.cask?.change ?? "")
+      : `Gets a newer version: ${changed.map(({ name }) => name).join(", ")}.`;
+  return `${what} Documents and settings stay. It goes on your list too.`;
+};
+
+export const movePlan = (others: readonly OtherApp[]): Plan => {
+  const apps = others.map(({ name }) => name);
   const subject = apps.length === 1 ? (apps[0] ?? "") : `${apps.length} apps`;
   return {
     ask: {
       action: "Move",
-      text: "The app and its data stay as they are. Homebrew only takes over, which means downloading it once. It goes on your list too.",
+      text: moveNote(others),
       title: `Move ${subject} to Homebrew?`,
     },
     doing: `Moving ${subject} to Homebrew`,

@@ -71,6 +71,23 @@ describe("what is installed", () => {
   );
 });
 
+describe("apps from elsewhere", () => {
+  it.effect("include one in a folder that is named after it", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine;
+      yield* machine.write("~/Shared/Draw 2027/Draw.app/Contents/x", "");
+      yield* machine.write("~/Shared/Draw 2027/Uninstall.app/Contents/x", "");
+      const others = yield* Inventory.use(
+        (inventory) => inventory.otherApps
+      ).pipe(Effect.provide(machine.layer));
+      const titles = others.map(({ name }) => name);
+
+      expect(titles).toContain("Draw 2027");
+      expect(titles).not.toContain("Uninstall");
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
 describe("deciding", () => {
   it.effect("keeps, ignores and undoes without changing anything else", () =>
     Effect.gen(function* () {
