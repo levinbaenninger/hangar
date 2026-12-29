@@ -32,7 +32,7 @@ export class NotAllowed extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-/** The page sends this header with every call; see `cli/page.ts`. */
+/** The page sends this header with every call; see `cli/server/guard.ts`. */
 export const tokenHeader = "x-dot-token";
 export const rpcPath = "/rpc";
 /** The page calls this when it is closed on purpose. */
