@@ -223,8 +223,12 @@ if OS.mac?
 end
 unless OS.mac?
   brew "podman"
+else # a Mac
+  cask "zed"
 end
 brew "fzf" # if you like it
+brew "gh" unless profile?("work")
+brew "vim" # was once: if profile?("work")
 `;
     const limits = new Map(
       parseBrewfile(conditional)
@@ -239,8 +243,11 @@ brew "fzf" # if you like it
         ["cask hex", "Mac only"],
         ["cask teams", "Mac only, Work only"],
         ["brew podman", "Linux only"],
+        ["cask zed", "Mac only"],
+        ["brew gh", "Not for Work"],
       ]
     );
+    expect(limits.get("brew gh")?.profile).toBeNull();
     expect(limits.get("cask hex")?.name).toBe("someone/tap/hex");
   });
 });

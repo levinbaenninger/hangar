@@ -19,6 +19,8 @@ export interface BrewfileEntry {
 
 const entryPattern = /^\s*(?<type>brew|cask)\s+["'](?<name>[^"']+)["']/u;
 const profileCall = /profile\?\("(?<profile>[^"]*)"\)/u;
+const wantedProfile = new RegExp(`(?<!unless )${profileCall.source}`, "u");
+const trailingComment = /\s+#.*$/u;
 
 /** The conditions the Brewfile uses, and what they say about a machine. */
 const conditions: readonly (readonly [RegExp, (name: string) => string])[] = [
@@ -26,7 +28,11 @@ const conditions: readonly (readonly [RegExp, (name: string) => string])[] = [
   [/unless OS\.mac\?|OS\.linux\?/u, () => "Linux only"],
   [/unless host\?\("(?<name>[^"]*)"\)/u, (name) => `Not on ${name}`],
   [/(?<!unless )host\?\("(?<name>[^"]*)"\)/u, (name) => `Only on ${name}`],
-  [profileCall, (name) => `${profileTitle(name)} only`],
+  [
+    /unless profile\?\("(?<name>[^"]*)"\)/u,
+    (name) => `Not for ${profileTitle(name)}`,
+  ],
+  [wantedProfile, (name) => `${profileTitle(name)} only`],
 ];
 const describeCondition = (condition: string) => {
   if (!/\b(?:if|unless)\s/u.test(condition)) {
@@ -41,6 +47,12 @@ const describeCondition = (condition: string) => {
   return found.join(", ") || "Not for every machine";
 };
 
+/** What an `else` says about the lines after it. */
+const opposite = (condition: string) =>
+  condition.startsWith("if ")
+    ? condition.replace("if ", "unless ")
+    : condition.replace("unless ", "if ");
+
 export const parseBrewfile = (text: string): readonly BrewfileEntry[] => {
   const entries: BrewfileEntry[] = [];
   /** The `if` and `def` around a line. Only those with a condition say something. */
@@ -50,15 +62,15 @@ export const parseBrewfile = (text: string): readonly BrewfileEntry[] => {
     const code = line.trim();
     const { groups, 0: start = "" } = entryPattern.exec(code) ?? {};
     if (groups) {
-      const profile = profileCall.exec(code)?.groups?.profile ?? null;
-      const rest = code.slice(start.length).replace(/\s+#.*$/u, "");
+      const rest = code.slice(start.length).replace(trailingComment, "");
+      const profile = wantedProfile.exec(rest)?.groups?.profile ?? null;
       const only = describeCondition([...blocks, rest].join(" "));
       entries.push({
         heading,
         kind: groups.type === "cask" ? "app" : "tool",
         line: index,
         name: groups.name ?? "",
-        only: only || (profile === null ? "" : `${profileTitle(profile)} only`),
+        only,
         profile,
       });
     } else if (code.startsWith("#")) {
@@ -66,7 +78,9 @@ export const parseBrewfile = (text: string): readonly BrewfileEntry[] => {
     } else if (code === "") {
       heading = "";
     } else if (/^(?:if|unless)\s/u.test(code)) {
-      blocks.push(code);
+      blocks.push(code.replace(trailingComment, ""));
+    } else if (/^else\b/u.test(code)) {
+      blocks.push(opposite(blocks.pop() ?? ""));
     } else if (/^def [^=]+$/u.test(code)) {
       blocks.push("");
     } else if (code === "end") {
