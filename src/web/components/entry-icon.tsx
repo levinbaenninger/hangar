@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-solid";
 import { Show } from "solid-js";
 
-import { iconsAtom } from "../state/state.ts";
-import type { Page } from "../state/state.ts";
+import { iconsAtom } from "../state/overview.ts";
+import type { Page } from "../state/pages.ts";
 import { Icon } from "./icons.tsx";
 
 /** The picture of an app, or the symbol of its kind. */

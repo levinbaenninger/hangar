@@ -8,27 +8,19 @@ import { isForOthers, profileTitle } from "../../shared/domain.ts";
 import { firstSentence } from "../../shared/groups.ts";
 import { EntryIcon } from "../components/entry-icon.tsx";
 import { IconButton } from "../components/icon-button.tsx";
-import {
-  PageLayout,
-  Rows,
-  Section,
-  useFilter,
-} from "../components/page-layout.tsx";
+import { PageLayout, Rows, Section } from "../components/page-layout.tsx";
 import type { Chip } from "../components/page-layout.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Item, ItemContent } from "../components/ui/item.tsx";
-import { usePanel } from "../state/panel.ts";
-import {
-  entryName,
-  ifType,
-  isAway,
-  pageEntriesAtom,
-  pageOf,
-  pageTitles,
-} from "../state/state.ts";
-import type { Entry, Page } from "../state/state.ts";
-import { movePlan, removePlan, useStart } from "../tasks/plans.ts";
+import { useFilter, usePanel } from "../state/address.ts";
+import { entryName, ifType, isAway, pageOf } from "../state/entries.ts";
+import type { Entry } from "../state/entries.ts";
+import { pageEntriesAtom } from "../state/overview.ts";
+import { pageTitles } from "../state/pages.ts";
+import type { Page } from "../state/pages.ts";
+import { movePlan, removePlan } from "../tasks/plans.ts";
+import { useStart } from "../tasks/start.ts";
 
 const marks: Partial<Record<ItemState, string>> = {
   ignored: "Ignored",

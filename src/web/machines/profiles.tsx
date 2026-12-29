@@ -1,34 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-solid";
-import { For, createSignal } from "solid-js";
+import { For } from "solid-js";
 
 import { profileTitle } from "../../shared/domain.ts";
 import type { Item } from "../../shared/domain.ts";
 import { Button } from "../components/ui/button.tsx";
-import { toast } from "../components/ui/toast.tsx";
-import { why } from "../state/decide.ts";
-import {
-  assignAtom,
-  overviewKeys,
-  profilesAtom,
-  useProfilesAtom,
-} from "../state/state.ts";
+import { useChange } from "../state/change.ts";
+import { DotClient } from "../state/client.ts";
+import { overviewKeys, profilesAtom } from "../state/overview.ts";
 
-const reload = { reactivityKeys: overviewKeys };
-
-/** Runs one change at a time, and says when it did not work. */
-const useChange = () => {
-  const [isBusy, setBusy] = createSignal(false);
-  const run = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await work();
-    } catch (error) {
-      toast.error("That did not work", { description: why(error) });
-    }
-    setBusy(false);
-  };
-  return { isBusy, run };
-};
+const assignAtom = DotClient.mutation("Assign");
+const useProfilesAtom = DotClient.mutation("UseProfiles");
 
 const Choice = (props: {
   readonly label: string;
@@ -74,7 +55,7 @@ export const ItemProfile = (props: { readonly item: Item }) => {
               void run(async () => {
                 await assign({
                   payload: { item: { kind, name }, profile: profile() },
-                  ...reload,
+                  reactivityKeys: overviewKeys,
                 });
               });
             }}
@@ -110,7 +91,10 @@ export const MachineProfiles = () => {
                   ? here.filter((one) => one !== profile())
                   : [...here, profile()];
                 void run(async () => {
-                  await save({ payload: { profiles: next }, ...reload });
+                  await save({
+                    payload: { profiles: next },
+                    reactivityKeys: overviewKeys,
+                  });
                 });
               }}
             />

@@ -1,8 +1,12 @@
 import { RegistryContext } from "@effect/atom-solid";
-import { Cause } from "effect";
+import { Cause, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type { Atom } from "effect/reactivity";
 import { createMemo, from, useContext } from "solid-js";
+
+/** What is known so far, also while it is loaded again. */
+export const latest = <A, E>(result: AsyncResult.AsyncResult<A, E>) =>
+  Option.getOrUndefined(AsyncResult.value(result));
 
 /**
  * The value of an atom that is still loading, the way Solid expects it:

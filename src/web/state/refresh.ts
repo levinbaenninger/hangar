@@ -1,6 +1,7 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-solid";
 
-import { decisionsAtom, networkAtom, overviewAtom } from "./state.ts";
+import { networkAtom } from "./network.ts";
+import { decisionsAtom, overviewAtom } from "./overview.ts";
 
 /** Looks at the machine again, and forgets what the page only assumed. */
 export const useRefresh = () => {

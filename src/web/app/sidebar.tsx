@@ -1,7 +1,5 @@
 import { useAtomValue } from "@effect/atom-solid";
 import { useLinkState } from "@solidjs/router";
-import { Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { For, Show, createMemo } from "solid-js";
 
 import { daysUntil } from "../../shared/domain.ts";
@@ -21,18 +19,17 @@ import {
   SidebarRail,
   useSidebar,
 } from "../components/ui/sidebar.tsx";
+import { connectionAtom } from "../state/connection.ts";
+import { isAway } from "../state/entries.ts";
+import { networkAtom } from "../state/network.ts";
 import {
-  connectionAtom,
   groupsAtom,
-  installedPages,
-  isAway,
-  networkAtom,
   overviewAtom,
   pageEntriesAtom,
-  pagePaths,
-  pageTitles,
-} from "../state/state.ts";
-import type { Page } from "../state/state.ts";
+} from "../state/overview.ts";
+import { installedPages, pagePaths, pageTitles } from "../state/pages.ts";
+import type { Page } from "../state/pages.ts";
+import { latest } from "../state/results.ts";
 
 /** A second way to a page, which the navigation marks already. */
 const quietLink =
@@ -83,9 +80,7 @@ const ListItem = (props: { readonly page: Page }) => {
 const Host = () => {
   const connection = useAtomValue(() => connectionAtom);
   const overview = useAtomValue(() => overviewAtom);
-  const host = createMemo(
-    () => Option.getOrUndefined(AsyncResult.value(overview()))?.host
-  );
+  const host = createMemo(() => latest(overview())?.host);
   const status = createMemo(() => {
     const now = connection();
     if (now === undefined) {
@@ -125,8 +120,7 @@ export const AppSidebar = () => {
   const network = useAtomValue(() => networkAtom);
   const others = useAtomValue(() => pageEntriesAtom("other"));
   const expiring = createMemo(() => {
-    const machines =
-      Option.getOrUndefined(AsyncResult.value(network()))?.machines ?? [];
+    const machines = latest(network())?.machines ?? [];
     return machines.filter(
       ({ keyExpiry }) => daysUntil(keyExpiry, Date.now()) <= 30
     ).length;

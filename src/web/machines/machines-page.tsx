@@ -9,7 +9,6 @@ import {
   RowIcon,
   Rows,
   Section,
-  useFilter,
 } from "../components/page-layout.tsx";
 import {
   Alert,
@@ -17,9 +16,9 @@ import {
   AlertTitle,
 } from "../components/ui/alert.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { useSettled } from "../state/settled.ts";
-import { useSharing } from "../state/sharing.ts";
-import { networkAtom } from "../state/state.ts";
+import { useFilter } from "../state/address.ts";
+import { useSharing, networkAtom } from "../state/network.ts";
+import { useSettled } from "../state/results.ts";
 import { MachineProfiles } from "./profiles.tsx";
 
 const date = new Intl.DateTimeFormat("en-GB", {
@@ -336,7 +335,7 @@ export const MachinesPage = () => {
               {(address) => (
                 <AddressRow
                   address={address()}
-                  busy={sharing.busy()}
+                  busy={sharing.isBusy()}
                   onStop={sharing.stop}
                 />
               )}
@@ -362,7 +361,7 @@ export const MachinesPage = () => {
                   {(entry) => (
                     <LocalRow
                       entry={entry()}
-                      busy={sharing.busy()}
+                      busy={sharing.isBusy()}
                       onShare={() => {
                         sharing.share(entry().port);
                       }}

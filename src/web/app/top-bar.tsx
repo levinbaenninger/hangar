@@ -15,8 +15,9 @@ import {
 import { Button } from "../components/ui/button.tsx";
 import { Kbd } from "../components/ui/kbd.tsx";
 import { SidebarTrigger } from "../components/ui/sidebar.tsx";
+import { paletteOpenAtom } from "../palette/palette.tsx";
+import { installedPages, pageTitles } from "../state/pages.ts";
 import { useRefresh } from "../state/refresh.ts";
-import { installedPages, pageTitles, paletteOpenAtom } from "../state/state.ts";
 import { isDark, setTheme } from "./theme.ts";
 
 const Crumbs = () => {

@@ -2,8 +2,8 @@ import { createRouter } from "@solidjs/router";
 
 import { ListPage } from "../list/list-page.tsx";
 import { MachinesPage } from "../machines/machines-page.tsx";
-import { pagePaths } from "../state/state.ts";
-import type { Page } from "../state/state.ts";
+import { pagePaths } from "../state/pages.ts";
+import type { Page } from "../state/pages.ts";
 import { TodayPage } from "../today/today-page.tsx";
 import { NotFoundPage } from "./not-found-page.tsx";
 

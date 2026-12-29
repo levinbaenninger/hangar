@@ -20,11 +20,12 @@ import { SidebarInset, SidebarProvider } from "../components/ui/sidebar.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Toaster } from "../components/ui/toast.tsx";
 import { EntryDetail } from "../detail/entry-detail.tsx";
+import { messageOf } from "../format.ts";
 import { Palette } from "../palette/palette.tsx";
-import { why } from "../state/decide.ts";
+import { connectionAtom } from "../state/connection.ts";
+import { overviewAtom } from "../state/overview.ts";
 import { useRefresh } from "../state/refresh.ts";
-import { useSettled } from "../state/settled.ts";
-import { connectionAtom, overviewAtom } from "../state/state.ts";
+import { useSettled } from "../state/results.ts";
 import { TaskDialog } from "../tasks/task-dialog.tsx";
 import { Router } from "./router.tsx";
 import { readSetting, writeSetting } from "./settings.ts";
@@ -58,7 +59,7 @@ const Failure = (props: {
   <Alert variant="destructive">
     <AlertTitle>That did not work</AlertTitle>
     <AlertDescription class="grid justify-items-start gap-3">
-      <p>{why(props.error)}</p>
+      <p>{messageOf(props.error)}</p>
       <Button
         size="sm"
         variant="outline"

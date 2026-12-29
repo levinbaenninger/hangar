@@ -21,17 +21,19 @@ import {
   SheetTitle,
 } from "../components/ui/sheet.tsx";
 import { ItemProfile } from "../machines/profiles.tsx";
-import { canKeep, useDecide } from "../state/decide.ts";
-import { usePanel } from "../state/panel.ts";
-import { entriesAtom, entryName, ifType, pageOf } from "../state/state.ts";
-import type { Entry } from "../state/state.ts";
+import { usePanel } from "../state/address.ts";
+import { canKeep } from "../state/choices.ts";
+import { useDecide } from "../state/decide.ts";
+import { entryName, ifType, pageOf } from "../state/entries.ts";
+import type { Entry } from "../state/entries.ts";
+import { entriesAtom } from "../state/overview.ts";
 import {
   installPlan,
   moveCommand,
   movePlan,
   removePlan,
-  useStart,
 } from "../tasks/plans.ts";
+import { useStart } from "../tasks/start.ts";
 import { ContentsPart } from "./contents.tsx";
 
 interface Fact {

@@ -1,8 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-solid";
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 
 import { singular } from "../../shared/groups.ts";
@@ -18,22 +17,18 @@ import {
   CommandItem,
   CommandList,
 } from "../components/ui/command.tsx";
-import { usePanel } from "../state/panel.ts";
+import { usePanel } from "../state/address.ts";
+import { entryName, pageOf } from "../state/entries.ts";
+import type { Entry } from "../state/entries.ts";
+import { useSharing, networkAtom } from "../state/network.ts";
+import { entriesAtom, missingAtom } from "../state/overview.ts";
+import { pagePaths, pageTitles, pages } from "../state/pages.ts";
 import { useRefresh } from "../state/refresh.ts";
-import { useSharing } from "../state/sharing.ts";
-import {
-  entriesAtom,
-  entryName,
-  missingAtom,
-  networkAtom,
-  pageOf,
-  pagePaths,
-  pageTitles,
-  pages,
-  paletteOpenAtom,
-} from "../state/state.ts";
-import type { Entry } from "../state/state.ts";
-import { installPlan, useStart } from "../tasks/plans.ts";
+import { latest } from "../state/results.ts";
+import { installPlan } from "../tasks/plans.ts";
+import { useStart } from "../tasks/start.ts";
+
+export const paletteOpenAtom = Atom.make(false).pipe(Atom.keepAlive);
 
 interface Action {
   readonly id: string;
@@ -73,11 +68,7 @@ const useActions = () => {
   const refresh = useRefresh();
   const sharing = useSharing();
   return createMemo((): readonly Action[] => {
-    const {
-      name = "",
-      ports = [],
-      shares = [],
-    } = Option.getOrUndefined(AsyncResult.value(network())) ?? {};
+    const { name = "", ports = [], shares = [] } = latest(network()) ?? {};
     const shared = new Set(
       shares.filter((share) => share.machine === name).map(({ port }) => port)
     );

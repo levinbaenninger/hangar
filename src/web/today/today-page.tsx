@@ -1,6 +1,4 @@
 import { useAtomValue } from "@effect/atom-solid";
-import { Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { For, Show, createMemo, createSignal } from "solid-js";
 
 import { daysUntil, itemId, kindTitles } from "../../shared/domain.ts";
@@ -13,7 +11,6 @@ import {
   RowIcon,
   Rows,
   Section,
-  useFilter,
 } from "../components/page-layout.tsx";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
 import {
@@ -23,19 +20,18 @@ import {
   EmptyTitle,
 } from "../components/ui/empty.tsx";
 import { Kbd } from "../components/ui/kbd.tsx";
-import { canKeep, useDecide } from "../state/decide.ts";
-import type { Choice } from "../state/decide.ts";
-import { usePanel } from "../state/panel.ts";
-import {
-  connectionAtom,
-  groupsAtom,
-  missingAtom,
-  networkAtom,
-  overviewAtom,
-  pagePaths,
-} from "../state/state.ts";
-import type { Page } from "../state/state.ts";
-import { installPlan, removePlan, useStart } from "../tasks/plans.ts";
+import { useFilter, usePanel } from "../state/address.ts";
+import { canKeep } from "../state/choices.ts";
+import type { Choice } from "../state/choices.ts";
+import { connectionAtom } from "../state/connection.ts";
+import { useDecide } from "../state/decide.ts";
+import { networkAtom } from "../state/network.ts";
+import { groupsAtom, missingAtom, overviewAtom } from "../state/overview.ts";
+import { pagePaths } from "../state/pages.ts";
+import type { Page } from "../state/pages.ts";
+import { latest } from "../state/results.ts";
+import { installPlan, removePlan } from "../tasks/plans.ts";
+import { useStart } from "../tasks/start.ts";
 
 /** Something that breaks, or soon will, unless the user does something. */
 interface Concern {
@@ -59,10 +55,8 @@ const useConcerns = () => {
   return createMemo((): readonly Concern[] => {
     const now = Date.now();
     const problems = connection()?.problems ?? [];
-    const { machines = [], error = null } =
-      Option.getOrUndefined(AsyncResult.value(network())) ?? {};
-    const { sections = [] } =
-      Option.getOrUndefined(AsyncResult.value(overview())) ?? {};
+    const { machines = [], error = null } = latest(network()) ?? {};
+    const { sections = [] } = latest(overview()) ?? {};
     return [
       ...problems.map((problem): Concern => ({
         about: problem,

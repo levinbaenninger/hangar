@@ -1,11 +1,24 @@
-import { useAtomSet } from "@effect/atom-solid";
-
 import { shortName } from "../../shared/domain.ts";
-import type { Item, OtherApp } from "../../shared/domain.ts";
+import type { Item, OtherApp, Task } from "../../shared/domain.ts";
 import { singular } from "../../shared/groups.ts";
-import { planAtom, taskAtom } from "../state/state.ts";
-import type { Plan } from "../state/state.ts";
 
+/** A task with the words the dialog needs for it. */
+export interface Plan {
+  readonly task: Task;
+  /** Left out when it needs no question. */
+  readonly ask?: {
+    readonly action: string;
+    readonly text: string;
+    readonly title: string;
+  };
+  readonly doing: string;
+  readonly done: string;
+  readonly failed: string;
+  /** What it is about, when the title only counts them. */
+  readonly names: readonly string[];
+  /** Does the same in a terminal, where it can ask for a password. */
+  readonly terminal: string | null;
+}
 const count = (items: readonly Item[], subject?: string) => {
   const [first] = items;
   if (items.length === 1 && first) {
@@ -128,17 +141,5 @@ export const movePlan = (others: readonly OtherApp[]): Plan => {
     names: apps.length === 1 ? [] : apps,
     task: { _tag: "Move", apps },
     terminal: apps.map(moveCommand).join("; "),
-  };
-};
-
-/** Asks first when the plan has a question, or starts right away. */
-export const useStart = () => {
-  const setPlan = useAtomSet(() => planAtom);
-  const run = useAtomSet(() => taskAtom);
-  return (plan: Plan) => {
-    setPlan(plan);
-    if (!plan.ask) {
-      run(plan.task);
-    }
   };
 };

@@ -3,9 +3,9 @@ import { For, Loading, Show, createMemo } from "solid-js";
 import type { Readable } from "../../shared/domain.ts";
 import { CopyButton } from "../components/icon-button.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
-import { usePanel } from "../state/panel.ts";
-import { useSettled } from "../state/settled.ts";
-import { DotClient } from "../state/state.ts";
+import { usePanel } from "../state/address.ts";
+import { DotClient } from "../state/client.ts";
+import { useSettled } from "../state/results.ts";
 import { toLines } from "./highlight.ts";
 
 const FilePicker = (props: {

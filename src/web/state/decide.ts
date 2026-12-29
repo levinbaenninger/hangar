@@ -3,21 +3,15 @@ import { useAtomSet, useAtomValue } from "@effect/atom-solid";
 import { itemId } from "../../shared/domain.ts";
 import type { Item, ItemState, ListLine } from "../../shared/domain.ts";
 import { toast } from "../components/ui/toast.tsx";
-import {
-  decisionsAtom,
-  ignoreAtom,
-  itemsAtom,
-  keepAtom,
-  overviewKeys,
-  undoAtom,
-} from "./state.ts";
+import { messageOf } from "../format.ts";
+import { sortByChoice } from "./choices.ts";
+import type { Choice } from "./choices.ts";
+import { DotClient } from "./client.ts";
+import { decisionsAtom, itemsAtom, overviewKeys } from "./overview.ts";
 
-export type Choice = "keep" | "ignore";
-
-export const canKeep = (item: Item) => typeof item.keep !== "string";
-
-export const why = (cause: unknown) =>
-  cause instanceof Error ? cause.message : String(cause);
+const keepAtom = DotClient.mutation("Keep");
+const ignoreAtom = DotClient.mutation("Ignore");
+const undoAtom = DotClient.mutation("Undo");
 
 /** Calls run one after the other: starting one would cancel the one before it. */
 let queue: Promise<void> = Promise.resolve();
@@ -27,6 +21,7 @@ const enqueue = (work: () => Promise<void>) => {
 
 const reload = { reactivityKeys: overviewKeys };
 
+/** Keeps or ignores items that belong together, and offers to undo that. */
 export const useDecide = () => {
   const items = useAtomValue(() => itemsAtom);
   const setDecisions = useAtomSet(() => decisionsAtom);
@@ -52,31 +47,14 @@ export const useDecide = () => {
           await undo({ payload: line, ...(isLast && reload) });
         }
       } catch (error) {
-        toast.error("Could not undo that", { description: why(error) });
+        toast.error("Could not undo that", { description: messageOf(error) });
       }
     });
   };
 
-  /**
-   * Decides about items that belong together. Keeping puts each of them on its
-   * list. The ones dot can't install itself are ignored, since they come back
-   * with the app they belong to.
-   */
   return (title: string, chosen: readonly Item[], choice: Choice) => {
-    const kept = choice === "keep" ? chosen.filter(canKeep) : [];
-    const keptIds = new Set(kept.map(itemId));
-    const names = new Set(
-      chosen
-        .filter((item) => !keptIds.has(itemId(item)))
-        .map((item) => item.name)
-    );
-    // One ignored name covers everything with that name.
-    const ignored = items().filter(
-      (item) =>
-        item.state === "unlisted" &&
-        names.has(item.name) &&
-        !keptIds.has(itemId(item))
-    );
+    const { ignored, kept } = sortByChoice(items(), chosen, choice);
+    const names = new Set(ignored.map((item) => item.name));
     const calls = [
       ...kept.map((item) => ({ item, send: keep })),
       ...ignored
@@ -104,7 +82,7 @@ export const useDecide = () => {
         }
       } catch (error) {
         toast.error(`Could not ${choice} ${title}`, {
-          description: why(error),
+          description: messageOf(error),
         });
         takeBack(changed, lines);
         return;

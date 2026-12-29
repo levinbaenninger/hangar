@@ -1,8 +1,7 @@
-import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { For, Show, createSignal, onSettled } from "solid-js";
 
-import { matches } from "../../shared/browse.ts";
+import { useFilter } from "../state/address.ts";
 import { Icon } from "./icons.tsx";
 import { Button } from "./ui/button.tsx";
 import {
@@ -12,32 +11,6 @@ import {
 } from "./ui/input-group.tsx";
 import { Item, ItemActions, ItemContent } from "./ui/item.tsx";
 import { Kbd } from "./ui/kbd.tsx";
-
-const text = (value: string | readonly string[] | undefined) =>
-  typeof value === "string" ? value : "";
-
-/** What a page is narrowed down to. It is part of the address. */
-export const useFilter = () => {
-  const [search, setSearch] = useSearchParams();
-  const query = () => text(search.q).trim();
-  const only = () => text(search.only);
-  return {
-    /** The chosen chip, or empty for all. */
-    only,
-    /** Whether something shows: its chip is chosen, and every word is in it. */
-    isShown: (chip: string, ...words: readonly string[]) =>
-      (only() === "" || only() === chip) &&
-      matches({ origin: "", title: "", words: words.join(" ") }, query()),
-    isActive: () => query() !== "" || only() !== "",
-    setOnly: (chip: string) => {
-      setSearch({ only: chip }, { replace: true });
-    },
-    setText: (q: string) => {
-      setSearch({ q }, { replace: true });
-    },
-    text: () => text(search.q),
-  };
-};
 
 export interface Chip {
   readonly id: string;
