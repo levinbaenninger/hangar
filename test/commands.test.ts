@@ -2,24 +2,23 @@ import { stripVTControlCharacters } from "node:util";
 
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
+import { Command } from "effect/cli";
 import { TestConsole } from "effect/testing";
 
-import * as Terminal from "../src/cli/terminal.ts";
+import { dot } from "../src/cli/commands/dot.ts";
 import { makeMachine } from "./fixture.ts";
 
+const runDot = Command.runWith(dot, { version: "1" });
 type Machine = Effect.Success<ReturnType<typeof makeMachine>>;
 
 /** Runs commands one after another, and answers with all they print. */
-const run = <E extends { readonly message: string }, R>(
-  machine: Machine,
-  ...commands: readonly Effect.Effect<void, E, R>[]
-) =>
+const run = (machine: Machine, ...commands: readonly string[]) =>
   Effect.gen(function* () {
     const before = (yield* TestConsole.logLines).length;
     const errors: string[] = [];
     for (const command of commands) {
-      const error = yield* command.pipe(
+      const error = yield* runDot(command.split(" ").filter(Boolean)).pipe(
         Effect.as([]),
         Effect.catch(({ message }) => Effect.succeed([message]))
       );
@@ -35,14 +34,11 @@ const run = <E extends { readonly message: string }, R>(
 const brewfile = "~/.config/mise/Brewfile";
 const agents = "~/.config/mise/agents.toml";
 
-const listAs = (json: boolean, kind: "app" | "file" | "other") =>
-  Terminal.list({ json, kind: Option.some(kind) });
-
-describe("dot", () => {
+describe("the command itself", () => {
   it.effect("sums up what is here", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
-      const { printed } = yield* run(machine, Terminal.show);
+      const { printed } = yield* run(machine, "");
 
       expect(printed.join("\n")).toMatchInlineSnapshot(`
         "
@@ -78,9 +74,9 @@ describe("dot", () => {
       const machine = yield* makeMachine();
       const { printed } = yield* run(
         machine,
-        listAs(false, "app"),
-        listAs(true, "file"),
-        listAs(true, "other")
+        "list app",
+        "list file --json",
+        "list other --json"
       );
 
       expect(printed[0]).toMatchInlineSnapshot(`
@@ -141,10 +137,10 @@ describe("deciding in the terminal", () => {
       const before = yield* machine.read(brewfile);
       const { errors, printed } = yield* run(
         machine,
-        Terminal.add("opentunnel"),
-        Terminal.add("hex"),
-        Terminal.ignore("hex"),
-        Terminal.ignore("hex")
+        "add opentunnel",
+        "add hex",
+        "ignore hex",
+        "ignore hex"
       );
 
       expect(printed).toMatchInlineSnapshot(`
@@ -173,12 +169,12 @@ describe("deciding in the terminal", () => {
       yield* machine.write(brewfile, list);
       const { errors, printed } = yield* run(
         machine,
-        Terminal.profile([]),
-        Terminal.profile(["work", "private", "work"]),
-        Terminal.assign(["tap/one"], "work"),
-        Terminal.assign(["one", "both"], "all"),
-        Terminal.assign(["one", "none"], "all"),
-        Terminal.assign(["one"], "Work")
+        "profile",
+        "profile work private work",
+        "assign tap/one --to work",
+        "assign one both --to all",
+        "assign one none --to all",
+        "assign one --to Work"
       );
 
       expect(printed).toMatchInlineSnapshot(`
@@ -219,11 +215,11 @@ describe("changing things in the terminal", () => {
       );
       const { errors, printed } = yield* run(
         machine,
-        Terminal.remove("linear", Option.none()),
-        Terminal.remove("nothing", Option.none()),
-        Terminal.remove("zed", Option.some("skill")),
-        Terminal.remove("zed", Option.some("app")),
-        Terminal.move("Nobody")
+        "remove linear",
+        "remove nothing",
+        "remove zed --kind skill",
+        "remove zed --kind app",
+        "move Nobody"
       );
 
       expect(printed).toMatchInlineSnapshot(`
@@ -249,10 +245,10 @@ describe("changing things in the terminal", () => {
       const machine = yield* makeMachine();
       const { errors, printed } = yield* run(
         machine,
-        Terminal.share(5173, "https"),
-        Terminal.unshare(5173),
-        Terminal.unshare(5173),
-        Terminal.warn
+        "share 5173 --https",
+        "unshare 5173",
+        "unshare 5173",
+        "warn"
       );
 
       expect(printed).toMatchInlineSnapshot(`
