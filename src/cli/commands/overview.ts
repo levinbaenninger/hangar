@@ -23,7 +23,8 @@ const summary = (section: Section) => {
   }
   const missing = withState(section, "missing").length;
   const unlisted = withState(section, "unlisted").length;
-  const parts = [`${withState(section, "listed").length} installed`];
+  const installed = withState(section, "listed").length + unlisted;
+  const parts = [`${installed} installed`];
   if (missing > 0) {
     parts.push(paint("red", `${missing} missing`));
   }

@@ -43,12 +43,12 @@ describe("the command itself", () => {
       expect(printed.join("\n")).toMatchInlineSnapshot(`
         "
           ✓ Files               1 tracked, edits are saved and pushed
-          • Apps                1 installed, 1 missing, 1 not on the list
-          • Command line tools  1 installed, 2 not on the list
-          • Skills              1 installed, 1 missing, 1 not on the list
+          • Apps                2 installed, 1 missing, 1 not on the list
+          • Command line tools  3 installed, 2 not on the list
+          • Skills              2 installed, 1 missing, 1 not on the list
           ✓ Claude plugins      0 installed
-          • MCP servers         0 installed, 1 missing, 1 not on the list
-          • npm tools           0 installed, 1 not on the list
+          • MCP servers         1 installed, 1 missing, 1 not on the list
+          • npm tools           1 installed, 1 not on the list
           • Machines            2 of 2 online, 1 shared port, mac drops off Tailscale in 10 days, server drops off Tailscale in 10 days
 
           Missing  hangar apply, or hangar remove NAME
