@@ -45,18 +45,6 @@ export const pageOf = (entry: Entry): Page => {
   return entry.type === "file" ? "files" : "other";
 };
 
-const isType = <T extends Entry["type"]>(
-  entry: Entry,
-  type: T
-): entry is Extract<Entry, { readonly type: T }> => entry.type === type;
-
-/** The entry when it is of this type, for narrowing in a view. */
-export const ifType = <T extends Entry["type"]>(
-  entry: Entry,
-  type: T
-): Extract<Entry, { readonly type: T }> | undefined =>
-  isType(entry, type) ? entry : undefined;
-
 const notHere = "Not for this machine";
 
 export const stateTitles: Record<ItemState, string> = {
