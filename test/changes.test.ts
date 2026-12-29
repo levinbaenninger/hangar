@@ -30,7 +30,7 @@ const agentsList = "~/.config/mise/agents.toml";
 describe("uninstalling", () => {
   it.effect("takes a thing off its list once it is gone", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const agents = yield* machine.read(agentsList);
       const error = yield* remove(
         { kind: "app", name: "linear" },
@@ -51,7 +51,7 @@ describe("uninstalling", () => {
 
   it.effect("keeps the list as it is when uninstalling fails", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const before = yield* machine.read(list);
       const error = yield* remove({ kind: "tool", name: "python" }).pipe(
         Effect.provide(machine.layer)
@@ -64,7 +64,7 @@ describe("uninstalling", () => {
 
   it.effect("leaves a line alone that is meant for another machine", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const other = `${yield* machine.read(list)}cask "figma" if OS.linux?\n`;
       yield* machine.write(list, other);
       const error = yield* remove({ kind: "app", name: "figma" }).pipe(
@@ -81,7 +81,7 @@ describe("uninstalling", () => {
 
   it.effect("only changes the list when nothing is installed", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const error = yield* remove(
         { kind: "app", name: "zed" },
         { kind: "skill", name: "improve" },
@@ -96,13 +96,61 @@ describe("uninstalling", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
+  it.effect("asks the program that installed a thing", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.write(
+        "~/.codex/config.toml",
+        '[mcp_servers.paper]\ncommand = "paper"\n[mcp_servers.other]\ncommand = "x"\n'
+      );
+      yield* machine.write(
+        "~/.claude/plugins/installed_plugins.json",
+        JSON.stringify({ plugins: { "tidy@acme": [{ installPath: "/x" }] } })
+      );
+      const error = yield* remove(
+        { kind: "npm", name: "t3" },
+        { kind: "plugin", name: "tidy@acme" },
+        { kind: "mcp", name: "paper" },
+        { kind: "mcp", name: "other" },
+        { kind: "tool", name: "jq" }
+      ).pipe(Effect.provide(machine.layer));
+
+      expect(error).toBe(
+        "Still installed, and still on its list: t3, tidy@acme, paper, other, jq."
+      );
+      expect(yield* machine.commands).toStrictEqual([
+        "vp remove -g t3",
+        "claude plugin uninstall --scope user tidy@acme",
+        "claude mcp remove --scope user paper",
+        "codex mcp remove paper",
+        "codex mcp remove other",
+        "brew uninstall --formula jq",
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("forgets that something was ignored once it is gone", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const agents = yield* machine.read(agentsList);
+      const error = yield* Effect.gen(function* () {
+        const inventory = yield* Inventory;
+        yield* inventory.ignore({ kind: "app", name: "figma" });
+        return yield* remove({ kind: "app", name: "figma" });
+      }).pipe(Effect.provide(machine.layer));
+
+      expect(error).toBe("");
+      expect(yield* machine.read(agentsList)).toBe(agents);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   it.effect.each([
     ["app", "made-up --force"],
     ["skill", "hex"],
     ["skill", "t3-pstack:tdd"],
   ] as const satisfies [Kind, string][])("refuses %s %s", ([kind, name]) =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* addPstack(machine);
       const error = yield* remove(
         { kind: "app", name: "linear" },
@@ -118,7 +166,7 @@ describe("uninstalling", () => {
 describe("skills that came with something else", () => {
   it.effect("ask for no decision", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* addPstack(machine);
       const sections = yield* Inventory.use(
         (inventory) => inventory.sections
@@ -140,7 +188,7 @@ describe("skills that came with something else", () => {
 describe("moving an app to Homebrew", () => {
   it.effect("adopts it and puts it on the list", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const before = yield* machine.read(list);
       yield* Effect.gen(function* () {
         const changes = yield* Changes;
@@ -161,7 +209,7 @@ describe("moving an app to Homebrew", () => {
 
   it.effect("runs the installer of one that has no app to adopt", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* Effect.gen(function* () {
         const changes = yield* Changes;
         const inventory = yield* Inventory;
@@ -185,7 +233,7 @@ describe("moving an app to Homebrew", () => {
 
   it.effect("stops before Homebrew starts when macOS would not allow it", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const error = yield* Permission.use((permission) =>
         permission.toChange([
           "/Applications/Fine.app",
@@ -200,7 +248,7 @@ describe("moving an app to Homebrew", () => {
 
   it.effect("refuses an app that only has the same name", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const error = yield* Changes.use((changes) =>
         changes.move(["Rex", "Steam"], () => Effect.succeed(true))
       ).pipe(Effect.provide(machine.layer), Effect.flip);
@@ -352,7 +400,7 @@ describe("moving an app to Homebrew", () => {
 describe("looking into a file or skill", () => {
   it.effect("shows tracked files and what is in a skill", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* addPstack(machine);
       const { file, skill } = yield* Effect.gen(function* () {
         const contents = yield* Contents;
@@ -378,7 +426,7 @@ describe("looking into a file or skill", () => {
 
   it.effect("shows an MCP server in every file it is set up in", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* machine.write(
         "~/.codex/config.toml",
         'model = "private"\n[mcp_servers.paper]\ncommand = "paper"\nstartup_timeout_sec = 9\n'
@@ -402,7 +450,7 @@ describe("looking into a file or skill", () => {
 
   it.effect("hides them in the lists too", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* machine.write(
         "~/.config/mise/agents/mcp.toml",
         '[mcp_servers.x]\ncommand = "x"\nargs = ["--api-key", "abc", "--fast"]\n'
@@ -446,7 +494,7 @@ describe("looking into a file or skill", () => {
     ["plugin", "nope", ""],
   ] as const)("does not show %s %s %s", ([type, name, path]) =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const error = yield* Contents.use((contents) =>
         contents.read({ name, path, type })
       ).pipe(Effect.provide(machine.layer), Effect.flip);

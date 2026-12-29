@@ -129,6 +129,15 @@ const answers: Record<string, string> = {
   "vp list -g --json": JSON.stringify([{ name: "t3", version: "0.1.5" }]),
 };
 
+/** How the fake machine differs from a Mac that has every program. */
+interface Differences {
+  /** Other answers than usual. Undefined is for a command that fails. */
+  readonly answers?: Readonly<Record<string, string | undefined>>;
+  readonly isMac?: boolean;
+  /** Programs that are not installed. */
+  readonly without?: readonly string[];
+}
+
 const answer = (command: string) => {
   if (command.startsWith("brew bundle list --cask")) {
     return "linear\nzed\n";
@@ -160,10 +169,11 @@ const answer = (command: string) => {
 type Effects = (command: string) => Effect.Effect<boolean>;
 
 /** It writes down what it was asked to run, and does little else. */
-export const makeShell = (
+const makeShell = (
   home: string,
   ran: Ref.Ref<readonly string[]>,
-  effects: Effects
+  effects: Effects,
+  { answers: others = {}, without = [] }: Differences
 ) =>
   Shell.of({
     attached: (...command) =>
@@ -186,7 +196,8 @@ export const makeShell = (
           Effect.as("")
         );
       }
-      const found = answer(describe(command));
+      const asked = describe(command);
+      const found = asked in others ? others[asked] : answer(asked);
       return found === undefined
         ? Effect.fail(
             new Unreadable({
@@ -195,7 +206,10 @@ export const makeShell = (
           )
         : Effect.succeed(found);
     },
-    which: (program) => Effect.succeedSome(`${home}/brew/bin/${program}`),
+    which: (program) =>
+      without.includes(program)
+        ? Effect.succeedNone
+        : Effect.succeedSome(`${home}/brew/bin/${program}`),
   });
 
 /** A plugin that Claude doesn't list, because T3 Code loads it. */
@@ -214,105 +228,115 @@ export const addPstack = Effect.fnUntraced(function* (machine: {
 });
 
 /** A home folder with a few apps, tools and skills, and commands that only pretend. */
-export const makeMachine = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const home = yield* fs.makeTempDirectoryScoped({ prefix: "dot-test-" });
-  const at = (path: string) =>
-    path.startsWith("~/") ? `${home}/${path.slice(2)}` : path;
-  const write = (path: string, content: string) =>
-    fs
-      .makeDirectory(at(path).slice(0, at(path).lastIndexOf("/")), {
-        recursive: true,
+export const makeMachine = (differences: Differences = {}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped({ prefix: "dot-test-" });
+    const at = (path: string) =>
+      path.startsWith("~/") ? `${home}/${path.slice(2)}` : path;
+    const write = (path: string, content: string) =>
+      fs
+        .makeDirectory(at(path).slice(0, at(path).lastIndexOf("/")), {
+          recursive: true,
+        })
+        .pipe(Effect.andThen(fs.writeFileString(at(path), content)));
+    yield* write("~/.config/mise/Brewfile", brewfile);
+    yield* write("~/.config/mise/agents.toml", agents);
+    yield* write(
+      "~/.config/mise/agents/mcp.toml",
+      '[mcp_servers.mdn]\nurl = "https://mdn"\n'
+    );
+    yield* write(
+      "~/.config/mise/config.toml",
+      '[dotfiles]\n"~/.zshrc" = { mode = "track" }\n"~/x" = "y"\n'
+    );
+    yield* write("~/.agents/skills/tdd/SKILL.md", skill("Test first."));
+    yield* write("~/.agents/skills/hex/SKILL.md", skill('"Read dictations."'));
+    yield* write(
+      "~/.agents/.skill-lock.json",
+      JSON.stringify({ skills: { tdd: { source: "mattpocock/skills" } } })
+    );
+    yield* write(
+      "~/.claude.json",
+      JSON.stringify({
+        mcpServers: { paper: { command: "paper", type: "stdio" } },
       })
-      .pipe(Effect.andThen(fs.writeFileString(at(path), content)));
-  yield* write("~/.config/mise/Brewfile", brewfile);
-  yield* write("~/.config/mise/agents.toml", agents);
-  yield* write(
-    "~/.config/mise/agents/mcp.toml",
-    '[mcp_servers.mdn]\nurl = "https://mdn"\n'
-  );
-  yield* write(
-    "~/.config/mise/config.toml",
-    '[dotfiles]\n"~/.zshrc" = { mode = "track" }\n"~/x" = "y"\n'
-  );
-  yield* write("~/.agents/skills/tdd/SKILL.md", skill("Test first."));
-  yield* write("~/.agents/skills/hex/SKILL.md", skill('"Read dictations."'));
-  yield* write(
-    "~/.agents/.skill-lock.json",
-    JSON.stringify({ skills: { tdd: { source: "mattpocock/skills" } } })
-  );
-  yield* write(
-    "~/.claude.json",
-    JSON.stringify({
-      mcpServers: { paper: { command: "paper", type: "stdio" } },
-    })
-  );
-  yield* write("~/Shared/Linear.app/Contents/Info.plist", "");
-  yield* write("~/Shared/Rex.app/Contents/Info.plist", "");
-  yield* write("~/Shared/Steam.app/Contents/Info.plist", "");
-  yield* write("~/Shared/Zoom.app/Contents/Info.plist", "");
-  yield* write(
-    "~/.cache/dot/casks.json",
-    JSON.stringify([
-      cask("rex", "Rex.app", "com.rex"),
-      cask("rex@beta", "Rex.app", "com.rex"),
-      cask("steam", "Steam.app", "com.valve"),
-      packageCask("zoom", "com.zoom"),
-      packageCask("zoom-for-it-admins", "com.zoom"),
-    ])
-  );
-  yield* write("~/.agents/skills/rex/SKILL.md", skill("Drives Rex."));
-  yield* write("~/.zshrc", "# mine\nalias ll=ls\n");
-  yield* write("~/brew/Cellar/python@3.15/3.15.3/bin/python3", "");
-  yield* fs.makeDirectory(at("~/brew/opt"));
-  yield* fs.symlink("../Cellar/python@3.15/3.15.3", at("~/brew/opt/python"));
-  yield* fs.makeDirectory(at("~/brew/Caskroom/linear"), { recursive: true });
-  yield* fs.symlink("linear", at("~/brew/Caskroom/linear-linear"));
-  yield* fs.makeDirectory(at("~/brew/Caskroom/figma"));
+    );
+    yield* write("~/Shared/Linear.app/Contents/Info.plist", "");
+    yield* write("~/Shared/Rex.app/Contents/Info.plist", "");
+    yield* write("~/Shared/Steam.app/Contents/Info.plist", "");
+    yield* write("~/Shared/Zoom.app/Contents/Info.plist", "");
+    yield* write(
+      "~/.cache/dot/casks.json",
+      JSON.stringify([
+        cask("rex", "Rex.app", "com.rex"),
+        cask("rex@beta", "Rex.app", "com.rex"),
+        cask("steam", "Steam.app", "com.valve"),
+        packageCask("zoom", "com.zoom"),
+        packageCask("zoom-for-it-admins", "com.zoom"),
+      ])
+    );
+    yield* write("~/.agents/skills/rex/SKILL.md", skill("Drives Rex."));
+    yield* write("~/.zshrc", "# mine\nalias ll=ls\n");
+    yield* write("~/brew/Cellar/python@3.15/3.15.3/bin/python3", "");
+    yield* fs.makeDirectory(at("~/brew/opt"));
+    yield* fs.symlink("../Cellar/python@3.15/3.15.3", at("~/brew/opt/python"));
+    yield* fs.makeDirectory(at("~/brew/Caskroom/linear"), { recursive: true });
+    yield* fs.symlink("linear", at("~/brew/Caskroom/linear-linear"));
+    yield* fs.makeDirectory(at("~/brew/Caskroom/figma"));
 
-  /** brew refuses to remove python, and no repo has what the lists want. */
-  const effects = Effect.fnUntraced(function* (command: string) {
-    const words = command.split(" ");
-    const last = words.at(-1) ?? "";
-    if (command.startsWith("brew uninstall --cask")) {
-      yield* fs.remove(at(`~/brew/Caskroom/${last}`), { recursive: true });
-    }
-    if (command.startsWith("brew install --cask")) {
-      yield* fs.makeDirectory(at(`~/brew/Caskroom/${last}`));
-    }
-    if (command.includes("skills@latest remove")) {
-      yield* fs.remove(at("~/.agents/skills/tdd"), { recursive: true });
-    }
-    return !command.includes("skills@latest add") && last !== "python";
-  }, Effect.orDie);
+    /** brew refuses to remove python, and no repo has what the lists want. */
+    const effects = Effect.fnUntraced(function* (command: string) {
+      const words = command.split(" ");
+      const last = words.at(-1) ?? "";
+      if (command.startsWith("brew uninstall --cask")) {
+        yield* fs.remove(at(`~/brew/Caskroom/${last}`), { recursive: true });
+      }
+      if (command.startsWith("brew install --cask")) {
+        yield* fs.makeDirectory(at(`~/brew/Caskroom/${last}`));
+      }
+      if (command.includes("skills@latest remove")) {
+        yield* fs.remove(at("~/.agents/skills/tdd"), { recursive: true });
+      }
+      return !command.includes("skills@latest add") && last !== "python";
+    }, Effect.orDie);
 
-  const ran = yield* Ref.make<readonly string[]>([]);
-  const base = Layer.mergeAll(
-    Layer.succeed(
-      Machine,
-      Machine.of({
-        appFolders: { own: at("~/Applications"), shared: at("~/Shared") },
-        at,
-        bins: [],
-        home,
-        host: "test",
-        isMac: true,
-        interop: "",
-        standIns: {},
-        startedBy: "com.example.terminal",
-      })
-    ),
-    Layer.succeed(Shell, makeShell(home, ran, effects))
-  );
-  const layer = Layer.mergeAll(Setup.layer, Changes.layer, Contents.layer).pipe(
-    Layer.provideMerge(Permission.layer),
-    Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
-    Layer.provideMerge(
-      Layer.mergeAll(Lists.layer, Sync.layer, Skills.layer, Casks.layer)
-    ),
-    Layer.provideMerge(base),
-    Layer.provideMerge(NodeServices.layer)
-  );
-  const read = (path: string) => fs.readFileString(at(path));
-  return { layer, ran, read, write };
-});
+    const ran = yield* Ref.make<readonly string[]>([]);
+    const base = Layer.mergeAll(
+      Layer.succeed(
+        Machine,
+        Machine.of({
+          appFolders: { own: at("~/Applications"), shared: at("~/Shared") },
+          at,
+          bins: [],
+          home,
+          host: "test",
+          isMac: differences.isMac ?? true,
+          interop: "",
+          standIns: {},
+          startedBy: "com.example.terminal",
+        })
+      ),
+      Layer.succeed(Shell, makeShell(home, ran, effects, differences))
+    );
+    const layer = Layer.mergeAll(
+      Setup.layer,
+      Changes.layer,
+      Contents.layer
+    ).pipe(
+      Layer.provideMerge(Permission.layer),
+      Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
+      Layer.provideMerge(
+        Layer.mergeAll(Lists.layer, Sync.layer, Skills.layer, Casks.layer)
+      ),
+      Layer.provideMerge(base),
+      Layer.provideMerge(NodeServices.layer)
+    );
+    const read = (path: string) => fs.readFileString(at(path));
+    const remove = (path: string) => fs.remove(at(path));
+    /** The commands it was asked to run, with `~` for its home folder. */
+    const commands = Ref.get(ran).pipe(
+      Effect.map((all) => all.map((command) => command.replaceAll(home, "~")))
+    );
+    return { at, commands, layer, ran, read, remove, write };
+  });

@@ -22,7 +22,7 @@ const names = Effect.fnUntraced(function* (kind: Kind, state: ItemState) {
 describe("what is installed", () => {
   it.effect("ignores the link a renamed cask leaves behind", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* Effect.gen(function* () {
         expect(yield* names("app", "unlisted")).toStrictEqual(["figma"]);
         expect(yield* names("app", "listed")).toStrictEqual(["linear"]);
@@ -33,7 +33,7 @@ describe("what is installed", () => {
 
   it.effect("finds a listed tool under its alias, once", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* Effect.gen(function* () {
         expect(yield* names("tool", "listed")).toStrictEqual(["python"]);
         expect(yield* names("tool", "unlisted")).toStrictEqual([
@@ -46,7 +46,7 @@ describe("what is installed", () => {
 
   it.effect("tells servers apart by what both agents have", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* Effect.gen(function* () {
         expect(yield* names("mcp", "missing")).toStrictEqual(["mdn"]);
         expect(yield* names("mcp", "unlisted")).toStrictEqual(["paper"]);
@@ -56,7 +56,7 @@ describe("what is installed", () => {
 
   it.effect("describes skills and says why one can't be kept", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const { sections } = yield* Inventory.use(
         (inventory) => inventory.overview
       ).pipe(Effect.provide(machine.layer));
@@ -74,7 +74,7 @@ describe("what is installed", () => {
 describe("an app for another profile", () => {
   it.effect("is no open question here, and stays on its list", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* Effect.gen(function* () {
         const inventory = yield* Inventory;
         const lists = yield* Lists;
@@ -101,7 +101,7 @@ describe("an app for another profile", () => {
 describe("things for other machines", () => {
   it.effect("show with a label, and nothing can be done with them", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const brewfile = "~/.config/mise/Brewfile";
       const before = yield* machine.read(brewfile);
       yield* machine.write(brewfile, `${before}brew "podman" unless OS.mac?\n`);
@@ -131,7 +131,7 @@ describe("things for other machines", () => {
 describe("apps from elsewhere", () => {
   it.effect("include one in a folder that is named after it", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* machine.write("~/Shared/Draw 2027/Draw.app/Contents/x", "");
       yield* machine.write("~/Shared/Draw 2027/Uninstall.app/Contents/x", "");
       const others = yield* Inventory.use(
@@ -148,7 +148,7 @@ describe("apps from elsewhere", () => {
 describe("deciding", () => {
   it.effect("keeps, ignores and undoes without changing anything else", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const brewfile = yield* machine.read("~/.config/mise/Brewfile");
       const agents = yield* machine.read("~/.config/mise/agents.toml");
       yield* Effect.gen(function* () {
@@ -173,7 +173,7 @@ describe("deciding", () => {
 
   it.effect("refuses what is not waiting for a decision", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const error = yield* Inventory.use((inventory) =>
         inventory.keep({ kind: "app", name: 'x"; system "rm' })
       ).pipe(Effect.provide(machine.layer), Effect.flip);
@@ -185,7 +185,7 @@ describe("deciding", () => {
 
 describe("lists for one profile", () => {
   const wanted = Effect.fnUntraced(function* (profile: string) {
-    const machine = yield* makeMachine;
+    const machine = yield* makeMachine();
     yield* machine.write("~/.config/dotfiles/profiles", `${profile}\n`);
     yield* machine.write("~/.config/mise/agents.work.toml", '[npm]\nt3 = ""\n');
     yield* machine.write(
@@ -241,7 +241,7 @@ describe("lists for one profile", () => {
 describe("installing", () => {
   it.effect("runs only what is needed and reports a step that failed", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const events = yield* Setup.use((setup) =>
         Stream.runCollect(setup.events)
       ).pipe(Effect.provide(machine.layer));
@@ -268,7 +268,7 @@ describe("installing", () => {
 describe("syncing", () => {
   it.effect("is fine when mise watches and nothing waits", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
 
       expect(
         yield* Sync.use((sync) => sync.problems).pipe(
@@ -280,7 +280,7 @@ describe("syncing", () => {
 
   it.effect("reports a push that keeps failing, not a short hiccup", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const problems = Sync.use((sync) => sync.problems).pipe(
         Effect.provide(machine.layer)
       );

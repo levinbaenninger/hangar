@@ -11,7 +11,7 @@ const shares = "~/.config/mise/shares.toml";
 describe("what other machines can open", () => {
   it.effect("tells a localhost port from a reachable one", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const network = yield* Network.use((service) => service.overview).pipe(
         Effect.provide(machine.layer)
       );
@@ -53,7 +53,7 @@ LISTEN 0 511 [::]:22 [::]:* users:(("sshd",pid=9,fd=4))`;
 describe("sharing a port", () => {
   it.effect("shares it, remembers it, and forgets it again", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* Effect.gen(function* () {
         const network = yield* Network;
 
@@ -72,7 +72,7 @@ describe("sharing a port", () => {
 
   it.effect("leaves a share that something else made alone", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const error = yield* Network.use((network) =>
         network.share(443, "https")
       ).pipe(Effect.provide(machine.layer), Effect.flip);
@@ -84,7 +84,7 @@ describe("sharing a port", () => {
 
   it.effect("does not stop a share that something else made", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const error = yield* Network.use((network) =>
         network.stopSharing(443)
       ).pipe(Effect.provide(machine.layer), Effect.flip);
@@ -96,7 +96,7 @@ describe("sharing a port", () => {
 
   it.effect("leaves the same port of another machine on the list", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* machine.write(
         shares,
         '[mac]\n5173 = "http"\n\n[server]\n5173 = "http"\n'
@@ -113,7 +113,7 @@ describe("sharing a port", () => {
 
   it.effect("does not share what is reachable already", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const error = yield* Network.use((network) =>
         network.share(3773, "http")
       ).pipe(Effect.provide(machine.layer), Effect.flip);
@@ -124,7 +124,7 @@ describe("sharing a port", () => {
 
   it.effect("knows which ports of this machine to bring back", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* machine.write(
         shares,
         '[mac]\n443 = "https"\n8080 = "http"\n\n[server]\n9000 = "http"\n'
@@ -141,7 +141,7 @@ describe("sharing a port", () => {
 describe("the Tailscale key", () => {
   it.effect("warns only when it expires within two weeks", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       const expiring = Network.use((network) => network.expiring).pipe(
         Effect.provide(machine.layer)
       );
@@ -204,7 +204,7 @@ describe("the Tailscale key", () => {
 
   it.effect("switches a setting off that tailscale up would refuse", () =>
     Effect.gen(function* () {
-      const machine = yield* makeMachine;
+      const machine = yield* makeMachine();
       yield* Network.use((network) => network.renew).pipe(
         Effect.provide(machine.layer)
       );

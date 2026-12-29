@@ -1,6 +1,9 @@
+import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
 
 import {
+  agentsLine,
   assignInBrewfile,
   brewfileHeadings,
   brewfileLimits,
@@ -11,7 +14,9 @@ import {
   dropTable,
   insertIntoTable,
   removeLine,
+  Lists,
 } from "../src/cli/lists.ts";
+import { makeMachine } from "./fixture.ts";
 
 const text = `# Skills
 [skills]
@@ -218,4 +223,77 @@ brew "fzf" # if you like it
     );
     expect(limits.get("cask hex")?.name).toBe("someone/tap/hex");
   });
+});
+
+describe("every list, also those for one profile", () => {
+  const folder = "~/.config/mise";
+  const all = `[skills]
+a = "x/y" # mine
+b = "x/y"
+
+[codex-skills]
+a = "x/y"
+
+[claude-plugins]
+"a@b" = "x"
+
+[npm]
+"@x/a" = ""
+
+[ignore]
+a = ""
+`;
+
+  it.effect("loses only what is taken off", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const files = ["agents.toml", "agents.work.toml"];
+      for (const file of files) {
+        yield* machine.write(`${folder}/${file}`, all);
+      }
+      yield* machine.write(`${folder}/agents.local.toml`, all);
+      const server = '[mcp_servers.a]\nurl = "x"\n';
+      yield* machine.write(`${folder}/agents/mcp.work.toml`, server);
+      yield* Effect.gen(function* () {
+        const lists = yield* Lists;
+        const left = () => machine.read(`${folder}/agents.work.toml`);
+        yield* lists.drop("skill", "a");
+
+        expect(yield* left()).toBe(
+          all
+            .replace('a = "x/y" # mine\n', "")
+            .replace('[codex-skills]\na = "x/y"\n', "[codex-skills]\n")
+        );
+
+        yield* lists.drop("plugin", "a@b");
+        yield* lists.drop("npm", "@x/a");
+        yield* lists.drop("ignore", "a");
+        yield* lists.drop("mcp", "a");
+        yield* lists.drop("app", "none");
+
+        expect(yield* left()).toBe(
+          '[skills]\nb = "x/y"\n\n[codex-skills]\n\n[claude-plugins]\n\n[npm]\n\n[ignore]\n'
+        );
+        expect(yield* machine.read(`${folder}/agents.toml`)).toBe(
+          yield* left()
+        );
+        expect(yield* machine.read(`${folder}/agents.local.toml`)).toBe(all);
+        expect(yield* machine.read(`${folder}/agents/mcp.work.toml`)).toBe("");
+      }).pipe(Effect.provide(machine.layer));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("is not saved when it would no longer parse", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const list = `${folder}/agents.toml`;
+      yield* machine.write(list, '[npm]\na = ""\n');
+      const error = yield* Lists.use((lists) =>
+        lists.write(agentsLine("npm", "a", ""))
+      ).pipe(Effect.provide(machine.layer), Effect.flip);
+
+      expect(error.message).toContain("agents.toml: ");
+      expect(yield* machine.read(list)).toBe('[npm]\na = ""\n');
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
 });
