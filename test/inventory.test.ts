@@ -255,6 +255,7 @@ describe("installing", () => {
         "brew bundle install",
         "npx -y skills@latest",
         "claude mcp add-json",
+        "codex mcp add",
       ]);
       expect([...events].at(-1)).toStrictEqual({
         _tag: "Finished",

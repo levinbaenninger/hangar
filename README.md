@@ -31,7 +31,7 @@ dot share 5173     # let your other machines open a local port, through Tailscal
 - **Dotfiles** that [mise](https://mise.jdx.dev/dotfiles.html) tracks and syncs: what is tracked, and whether edits get pushed.
 - **Machines** on your [Tailscale](https://tailscale.com) network: which are online, whose key expires, and which ports they share.
 
-You need macOS or Linux, also in WSL, with Homebrew. The rest is optional: without Tailscale or Claude Code, for example, that part stays empty or says why.
+You need macOS or Linux, also in WSL, with Homebrew. The rest is optional: without Tailscale or mise, for example, that part stays empty or says why. One thing to know: when your lists name a skill, a Claude plugin or an MCP server and Claude Code is not there, `dot apply` installs it with Anthropic's own script.
 
 Hangar is young and made for one person's setup first. Expect rough edges.
 

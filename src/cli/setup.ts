@@ -1,10 +1,15 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { Context, Effect, FileSystem, Layer, Option } from "effect";
 import type { Stream } from "effect";
 
 import type { Kind, TaskEvent } from "../shared/domain.ts";
-import { claudeServer, makeInstalledServers } from "./agents/servers.ts";
+import {
+  claudeServer,
+  codexFlags,
+  isInClaude,
+  isInCodex,
+  makeInstalledServers,
+} from "./agents/servers.ts";
+import type { McpServer } from "./agents/servers.ts";
 import { Kinds } from "./kinds/kinds.ts";
 import { Lists } from "./lists/lists.ts";
 import { Network } from "./network/network.ts";
@@ -58,6 +63,10 @@ export class Setup extends Context.Service<
         });
 
       const applyDotfiles: Step = Effect.fnUntraced(function* (run) {
+        // The lists also work for dotfiles that something else manages.
+        if (Option.isNone(yield* shell.which("mise"))) {
+          return;
+        }
         // mise reads config.work.toml too on a machine for work.
         const profiles = yield* lists.profiles;
         const only = profiles.length > 0 ? ["-E", profiles.join(",")] : [];
@@ -152,20 +161,20 @@ export class Setup extends Context.Service<
         }
       });
 
-      /** Codex gets its servers from mise, with the rest of its settings. */
-      const setUpServers: Step = Effect.fnUntraced(function* (run) {
-        const current = yield* servers.claude.pipe(
+      const addToClaude = Effect.fnUntraced(function* (
+        run: Run,
+        wanted: Readonly<Record<string, McpServer>>
+      ) {
+        const have = yield* servers.claude.pipe(
           Effect.orElseSucceed(() => ({}))
         );
-        const installed = new Map(Object.entries(current));
-        for (const [name, server] of Object.entries(yield* lists.mcp)) {
-          const want = claudeServer(server);
-          const have = installed.get(name);
+        const installed = new Map(Object.entries(have));
+        for (const [name, server] of Object.entries(wanted)) {
           // Only touch servers that changed: adding one again resets its login.
-          if (have && isDeepStrictEqual(claudeServer(have), want)) {
+          if (isInClaude(server, installed.get(name))) {
             continue;
           }
-          if (have) {
+          if (installed.has(name)) {
             yield* run("claude", "mcp", "remove", "--scope", "user", name);
           }
           yield* run(
@@ -175,9 +184,32 @@ export class Setup extends Context.Service<
             "--scope",
             "user",
             name,
-            JSON.stringify(want)
+            JSON.stringify(claudeServer(server))
           );
         }
+      });
+
+      /** mise can write them with the other settings of Codex, and came first. */
+      const addToCodex = Effect.fnUntraced(function* (
+        run: Run,
+        wanted: Readonly<Record<string, McpServer>>
+      ) {
+        const have = yield* servers.codex.pipe(Effect.option);
+        if (!(yield* servers.usesCodex) || Option.isNone(have)) {
+          return;
+        }
+        const installed = new Map(Object.entries(have.value));
+        for (const [name, server] of Object.entries(wanted)) {
+          if (!isInCodex(server, installed.get(name))) {
+            yield* run("codex", "mcp", "add", name, ...codexFlags(server));
+          }
+        }
+      });
+
+      const setUpServers: Step = Effect.fnUntraced(function* (run) {
+        const wanted = yield* lists.mcp;
+        yield* addToClaude(run, wanted);
+        yield* addToCodex(run, wanted);
       });
 
       const sharePorts: Step = Effect.fnUntraced(function* (run) {

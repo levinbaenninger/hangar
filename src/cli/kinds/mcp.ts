@@ -1,10 +1,9 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { Effect } from "effect";
 
 import {
-  claudeServer,
   describeServer,
+  isInClaude,
+  isInCodex,
   makeInstalledServers,
 } from "../agents/servers.ts";
 import type { McpServer } from "../agents/servers.ts";
@@ -17,21 +16,6 @@ const notesOf = (servers: readonly (readonly [string, McpServer])[]): Notes =>
     servers.map(([name, server]) => [name, describeServer(server)])
   );
 
-/** Both agents have it, just as the list says. */
-const isSetUp = (
-  wanted: McpServer,
-  claude: McpServer | undefined,
-  codex: McpServer | undefined
-) => {
-  const here: Readonly<Record<string, unknown>> = { ...codex };
-  return (
-    isDeepStrictEqual(claude && claudeServer(claude), claudeServer(wanted)) &&
-    Object.entries(wanted).every(([field, value]) =>
-      isDeepStrictEqual(here[field], value)
-    )
-  );
-};
-
 /** MCP servers, which Claude Code and Codex each keep in a file of their own. */
 export const makeMcp = Effect.gen(function* () {
   const lists = yield* Lists;
@@ -42,9 +26,14 @@ export const makeMcp = Effect.gen(function* () {
     find: Effect.gen(function* () {
       const wanted = yield* lists.mcp;
       const [claude, codex] = yield* both;
+      const usesCodex = yield* installed.usesCodex;
       const here = Object.entries({ ...codex, ...claude }).filter(([name]) => {
         const server = wanted[name];
-        return !server || isSetUp(server, claude[name], codex[name]);
+        return (
+          !server ||
+          (isInClaude(server, claude[name]) &&
+            (!usesCodex || isInCodex(server, codex[name])))
+        );
       });
       return {
         installed: notesOf(here),

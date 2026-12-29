@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Stream } from "effect";
 
+import { Inventory } from "../src/cli/inventory.ts";
 import { Setup } from "../src/cli/setup.ts";
 import { Shell } from "../src/cli/system/shell.ts";
 import { asEvents } from "../src/cli/system/tasks.ts";
@@ -71,6 +72,9 @@ describe("dot apply", () => {
           "claude mcp add-json --scope user mdn {"type":"http","url":"https://mdn"}",
           "claude mcp remove --scope user paper",
           "claude mcp add-json --scope user paper {"args":["new"],"command":"paper","type":"stdio"}",
+          "codex mcp add mdn --url https://mdn",
+          "codex mcp add paper -- paper new",
+          "codex mcp add same --env A=1 --env B=2 -- same",
           "tailscale serve --yes --bg --http=8080 8080",
           "~/.config/mise/hooks/after-apply",
         ]
@@ -107,6 +111,33 @@ describe("dot apply", () => {
         ]
       `);
       }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
+describe("a machine without mise and Codex", () => {
+  it.effect("gets its MCP servers in Claude Code, and nothing is missing", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine({ without: ["codex", "mise"] });
+      yield* machine.write("~/.config/mise/agents.toml", "");
+      yield* apply(machine);
+
+      expect(yield* machine.commands).toStrictEqual([
+        "brew bundle install --no-upgrade --file=~/.config/mise/Brewfile",
+        'claude mcp add-json --scope user mdn {"type":"http","url":"https://mdn"}',
+      ]);
+
+      yield* machine.write(
+        "~/.claude.json",
+        JSON.stringify({
+          mcpServers: { mdn: { type: "http", url: "https://mdn" } },
+        })
+      );
+      const items = yield* Inventory.use((inventory) => inventory.items).pipe(
+        Effect.provide(machine.layer)
+      );
+
+      expect(items.find(({ name }) => name === "mdn")?.state).toBe("listed");
+    }).pipe(Effect.provide(NodeServices.layer))
   );
 });
 
