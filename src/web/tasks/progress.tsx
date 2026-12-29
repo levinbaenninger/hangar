@@ -29,7 +29,8 @@ export const Progress = (props: {
 }) => {
   let output: HTMLPreElement | undefined;
   createEffect(
-    () => props.log.lines.length,
+    // Their number stops growing when the log is full.
+    () => props.log.lines,
     () => {
       output?.scrollTo({ top: output.scrollHeight });
     }
