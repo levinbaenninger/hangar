@@ -21,18 +21,19 @@ import type {
   Section,
   TrackedFile,
 } from "../shared/domain.ts";
-import { ListLine, canHaveProfile, shortName } from "../shared/domain.ts";
+import { ListLine, shortName } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
-import { maskWord } from "./agents/definitions.ts";
+import {
+  claudeServer,
+  describeServer,
+  makeInstalledServers,
+} from "./agents/servers.ts";
+import type { McpServer } from "./agents/servers.ts";
 import { Skills, bundledName } from "./agents/skills.ts";
 import { Artifacts, Casks, appsOf } from "./homebrew/casks.ts";
-import {
-  McpServer as McpServerSchema,
-  Lists,
-  agentsLine,
-} from "./lists/lists.ts";
-import type { McpServer } from "./lists/lists.ts";
-import { makeReadData } from "./system/data.ts";
+import { listedId } from "./lists/limits.ts";
+import { Lists } from "./lists/lists.ts";
+import { agentsLine } from "./lists/toml.ts";
 import { Machine } from "./system/machine.ts";
 import { Shell } from "./system/shell.ts";
 import type { Command } from "./system/shell.ts";
@@ -48,13 +49,6 @@ interface Found {
 
 const kinds: readonly Kind[] = ["app", "tool", "skill", "plugin", "mcp", "npm"];
 
-const McpServers = Schema.Record(Schema.String, McpServerSchema);
-const ClaudeJson = Schema.Struct({
-  mcpServers: Schema.optionalKey(McpServers),
-});
-const CodexToml = Schema.Struct({
-  mcp_servers: Schema.optionalKey(McpServers),
-});
 const NpmPackages = Schema.Array(
   Schema.Struct({ name: Schema.String, version: Schema.String })
 );
@@ -84,39 +78,12 @@ const blank = (names: Iterable<string>): Notes =>
 const byName = (a: string, b: string) =>
   a.toLowerCase().localeCompare(b.toLowerCase(), "en");
 
-/** An entry of mcp.toml in the form Claude Code stores it. */
-export const claudeServer = (server: McpServer) =>
-  server.url === undefined
-    ? {
-        args: server.args ?? [],
-        command: server.command ?? "",
-        type: "stdio",
-        ...(server.env && { env: server.env }),
-      }
-    : { type: "http", url: server.url };
-
-/** One line for a list, which must not show the secrets of a server either. */
-const describeServer = ({ args = [], command = "", url }: McpServer) =>
-  [url ?? command, ...(url === undefined ? args : [])]
-    .map((word, index, all) => maskWord(word, all[index - 1]))
-    .join(" ");
-
 const serverNotes = (
   servers: readonly (readonly [string, McpServer])[]
 ): Notes =>
   Object.fromEntries(
     servers.map(([name, server]) => [name, describeServer(server)])
   );
-
-/** How the lists of profiles name the things of each kind. */
-const listNames: Record<Kind, string> = {
-  app: "cask",
-  mcp: "mcp",
-  npm: "npm",
-  plugin: "plugin",
-  skill: "skill",
-  tool: "brew",
-};
 
 const removalOf = (
   kind: Kind,
@@ -138,19 +105,15 @@ const removalOf = (
 interface Known extends Found {
   readonly ignored: Notes;
   readonly hosts: Notes;
-  /** Names that only some machines want. */
-  readonly limited: ReadonlySet<string>;
+  /** Whether only some machines want it. */
+  readonly isLimited: boolean;
 }
 
-/** How a name stands in the lists of profiles. Homebrew's go without their tap. */
-const profileKey = (kind: Kind, name: string) =>
-  canHaveProfile(kind) ? shortName(name) : name;
-
-const stateOf = (kind: Kind, name: string, known: Known): ItemState => {
+const stateOf = (name: string, known: Known): ItemState => {
   if (name in known.wanted) {
     return name in known.installed ? "listed" : "missing";
   }
-  if (known.limited.has(profileKey(kind, name))) {
+  if (known.isLimited) {
     return name in known.installed ? "elsewhere" : "away";
   }
   if (name in known.hosts) {
@@ -202,7 +165,7 @@ export class Inventory extends Context.Service<
       const machine = yield* Machine;
       const shell = yield* Shell;
 
-      const file = yield* makeReadData;
+      const servers = yield* makeInstalledServers;
 
       const brewPrefix = shell.which("brew").pipe(
         Effect.flatMap(
@@ -374,23 +337,10 @@ export class Inventory extends Context.Service<
         };
       });
 
-      const mcpServers = Effect.gen(function* () {
-        const { mcpServers: claude = {} } = yield* file(
-          "~/.claude.json",
-          ClaudeJson,
-          {}
-        );
-        const { mcp_servers: codex = {} } = yield* file(
-          "~/.codex/config.toml",
-          CodexToml,
-          {}
-        );
-        return { claude, codex };
-      });
-
       const mcp = Effect.gen(function* () {
         const wanted = yield* lists.mcp;
-        const { claude, codex } = yield* mcpServers;
+        const claude = yield* servers.claude;
+        const codex = yield* servers.codex;
         const installed = Object.entries({ ...codex, ...claude }).filter(
           ([name]) => {
             const server = wanted[name];
@@ -497,13 +447,14 @@ export class Inventory extends Context.Service<
         Unreadable
       > {
         if (kind === "app" || kind === "tool") {
-          const type = kind === "app" ? "cask " : "brew ";
           const origins: Notes = Object.fromEntries(
-            [...(yield* lists.headings)]
-              .filter(([entry]) => entry.startsWith(type))
-              // `dot add` puts everything under one heading, which says nothing.
-              .filter(([, heading]) => !heading.startsWith("Added with"))
-              .map(([entry, heading]) => [entry.slice(type.length), heading])
+            (yield* lists.brewfileEntries)
+              .filter((entry) => entry.kind === kind)
+              .map(({ heading, name }) => [
+                shortName(name),
+                // `dot add` puts everything under one heading, which says nothing.
+                heading.startsWith("Added with") ? "" : heading,
+              ])
           );
           return { hosts: {}, origins };
         }
@@ -532,26 +483,6 @@ export class Inventory extends Context.Service<
             ...agents.skills,
           },
         };
-      });
-
-      /** Which items of a kind only one profile wants: name -> profile. */
-      const profilesOf = Effect.fnUntraced(function* (kind: Kind) {
-        const type = `${listNames[kind]} `;
-        return new Map(
-          [...(yield* lists.itemProfiles)]
-            .filter(([entry]) => entry.startsWith(type))
-            .map(([entry, profile]) => [entry.slice(type.length), profile])
-        );
-      });
-
-      /** Which items of a kind only some machines want, by short name. */
-      const limitsOf = Effect.fnUntraced(function* (kind: Kind) {
-        const type = `${listNames[kind]} `;
-        return new Map(
-          [...(yield* lists.limits)]
-            .filter(([entry]) => entry.startsWith(type))
-            .map(([entry, limit]) => [entry.slice(type.length), limit])
-        );
       });
 
       /**
@@ -583,15 +514,15 @@ export class Inventory extends Context.Service<
       const awayInfo = yield* lists.limits.pipe(
         Effect.flatMap((limits) => {
           // A tap that is not here is unknown too.
-          const names = (type: string) =>
-            [...limits]
-              .filter(([entry]) => entry.startsWith(`${type} `))
-              .map(([, { name }]) => name)
+          const names = (kind: Kind) =>
+            [...limits.values()]
+              .filter((limit) => limit.kind === kind)
+              .map(({ name }) => name)
               .filter((name) => !name.includes("/"));
           return Effect.all(
             [
-              askBrew("--cask", names("cask")),
-              askBrew("--formula", names("brew")),
+              askBrew("--cask", names("app")),
+              askBrew("--formula", names("tool")),
             ],
             { concurrency: "unbounded" }
           );
@@ -642,27 +573,26 @@ export class Inventory extends Context.Service<
         }
         const { installed, wanted } = result.success;
         const { hosts, origins } = yield* relations(kind, installed);
-        const profiles = yield* profilesOf(kind);
-        const limits = yield* limitsOf(kind);
-        const limited = new Set(limits.keys());
+        const limits = yield* lists.limits;
         const here = [
           ...new Set([...Object.keys(wanted), ...Object.keys(installed)]),
         ];
-        const known = new Set(here.map((name) => profileKey(kind, name)));
+        const known = new Set(here.map((name) => listedId({ kind, name })));
         const names = [
           ...here,
           ...[...limits]
-            .filter(([key]) => !known.has(key))
+            .filter(([id, limit]) => limit.kind === kind && !known.has(id))
             .map(([, { name }]) => (kind === "app" ? shortName(name) : name)),
         ].toSorted(byName);
         const items = yield* Effect.forEach(
           names,
           Effect.fnUntraced(function* (name) {
-            const state = stateOf(kind, name, {
+            const limit = limits.get(listedId({ kind, name }));
+            const state = stateOf(name, {
               hosts,
               ignored,
               installed,
-              limited,
+              isLimited: limit !== undefined,
               wanted,
             });
             const source = installed[name] ?? "";
@@ -677,9 +607,9 @@ export class Inventory extends Context.Service<
               kind,
               name,
               note: notes[state] ?? ((wanted[name] ?? "") || source),
-              only: limits.get(profileKey(kind, name))?.only ?? "",
+              only: limit?.only ?? "",
               origin: origins[shortName(name)] ?? "",
-              profile: profiles.get(profileKey(kind, name)) ?? null,
+              profile: limit?.profile ?? null,
               remove: removalOf(kind, state, source),
               state,
               title: name,
@@ -758,13 +688,9 @@ export class Inventory extends Context.Service<
       });
 
       const trackedFiles = Effect.gen(function* () {
-        const headings = yield* lists.fileHeadings;
-        const limits = yield* lists.fileLimits;
         return yield* Effect.forEach(
           yield* lists.trackedFiles,
-          Effect.fnUntraced(function* (name) {
-            const origin = headings.get(name) ?? "";
-            const only = limits.get(name) ?? "";
+          Effect.fnUntraced(function* ({ only, origin, path: name }) {
             const absent: TrackedFile = {
               changedAt: null,
               only,
@@ -836,8 +762,10 @@ export class Inventory extends Context.Service<
             .map((cask) => cask.token)
         );
         const here = yield* lists.profiles;
-        const used = yield* lists.itemProfiles.pipe(
-          Effect.map((all) => [...all.values()]),
+        const used = yield* lists.limits.pipe(
+          Effect.map((all) =>
+            [...all.values()].flatMap(({ profile }) => profile ?? [])
+          ),
           Effect.orElseSucceed((): string[] => [])
         );
         const described = yield* Effect.forEach(found, (one) =>
@@ -885,10 +813,9 @@ export class Inventory extends Context.Service<
             message: `${name} is no longer waiting for a decision.`,
           });
         }
-        const profile = (yield* profilesOf(target.kind)).get(
-          profileKey(target.kind, name)
-        );
-        if (profile !== undefined) {
+        const profile =
+          (yield* lists.limits).get(listedId(target))?.profile ?? null;
+        if (profile !== null) {
           return yield* new DotError({
             message: `${name} is on the list for ${profile} already.`,
           });
@@ -921,7 +848,8 @@ export class Inventory extends Context.Service<
           ]);
         }
         if (kind === "mcp") {
-          const { claude, codex } = yield* mcpServers;
+          const claude = yield* servers.claude;
+          const codex = yield* servers.codex;
           return new Set([...Object.keys(claude), ...Object.keys(codex)]);
         }
         return new Set(Object.keys((yield* find(kind)).installed));
@@ -930,7 +858,8 @@ export class Inventory extends Context.Service<
       const serverRemovals = Effect.fnUntraced(function* (
         names: readonly string[]
       ) {
-        const { claude, codex } = yield* mcpServers;
+        const claude = yield* servers.claude;
+        const codex = yield* servers.codex;
         return names.flatMap((name): readonly Command[] => [
           ...(name in claude
             ? [["claude", "mcp", "remove", "--scope", "user", name] as const]

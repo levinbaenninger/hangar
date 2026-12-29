@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref, Stream } from "effect";
 
-import { mask } from "../src/cli/agents/definitions.ts";
+import { mask } from "../src/cli/agents/secrets.ts";
 import { Changes } from "../src/cli/changes.ts";
 import { Contents } from "../src/cli/contents.ts";
 import { hurdleOf, pickCask, wayOf } from "../src/cli/homebrew/casks.ts";

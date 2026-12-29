@@ -1,9 +1,11 @@
-import { Context, Effect, FileSystem, Layer, Option, Schema } from "effect";
+import { Context, Effect, FileSystem, Layer, Option } from "effect";
 import type { Stream } from "effect";
 
 import type { TaskEvent } from "../shared/domain.ts";
-import { Inventory, claudeServer } from "./inventory.ts";
-import { Lists, McpServer } from "./lists/lists.ts";
+import { claudeServer, makeInstalledServers } from "./agents/servers.ts";
+import type { McpServer } from "./agents/servers.ts";
+import { Inventory } from "./inventory.ts";
+import { Lists } from "./lists/lists.ts";
 import { Network } from "./network/network.ts";
 import { isThere } from "./system/files.ts";
 import { Machine } from "./system/machine.ts";
@@ -33,6 +35,7 @@ export class Setup extends Context.Service<
       const machine = yield* Machine;
       const network = yield* Network;
       const shell = yield* Shell;
+      const servers = yield* makeInstalledServers;
 
       const pstack = machine.at("~/.local/share/t3-pstack");
       const pstackInstaller = `${pstack}/tools/install.mjs`;
@@ -64,14 +67,6 @@ export class Setup extends Context.Service<
           }
         }
       });
-
-      const claudeServers = Schema.fromJsonString(
-        Schema.Struct({
-          mcpServers: Schema.optionalKey(
-            Schema.Record(Schema.String, McpServer)
-          ),
-        })
-      );
 
       const apply = Effect.fn("Setup.apply")(function* (run: Run) {
         // mise reads config.work.toml too on a machine for work.
@@ -151,12 +146,9 @@ export class Setup extends Context.Service<
         }
 
         // Only touch servers that changed: adding one again resets its login.
-        const { mcpServers: current = {} } = yield* fs
-          .readFileString(machine.at("~/.claude.json"))
-          .pipe(
-            Effect.flatMap(Schema.decodeEffect(claudeServers)),
-            Effect.orElseSucceed((): typeof claudeServers.Type => ({}))
-          );
+        const current = yield* servers.claude.pipe(
+          Effect.orElseSucceed((): Readonly<Record<string, McpServer>> => ({}))
+        );
         for (const [name, server] of Object.entries(yield* lists.mcp)) {
           const want = JSON.stringify(claudeServer(server));
           const have = current[name];

@@ -44,7 +44,9 @@ export class Contents extends Context.Service<
         switch (type) {
           case "file": {
             const tracked = yield* lists.trackedFiles;
-            return tracked.includes(name) ? [machine.at(name)] : [];
+            return tracked.some((one) => one.path === name)
+              ? [machine.at(name)]
+              : [];
           }
           case "plugin": {
             const folder = (yield* skills.plugins)[name];

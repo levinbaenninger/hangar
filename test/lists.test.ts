@@ -3,19 +3,21 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import {
-  agentsLine,
   assignInBrewfile,
-  brewfileHeadings,
-  brewfileLimits,
-  brewfileProfiles,
-  configHeadings,
   dropFromBrewfile,
+  parseBrewfile,
+} from "../src/cli/lists/brewfile.ts";
+import type { BrewfileEntry } from "../src/cli/lists/brewfile.ts";
+import { configHeadings } from "../src/cli/lists/config.ts";
+import { Lists } from "../src/cli/lists/lists.ts";
+import {
+  agentsLine,
   dropKey,
   dropTable,
   insertIntoTable,
   removeLine,
-  Lists,
-} from "../src/cli/lists/lists.ts";
+} from "../src/cli/lists/toml.ts";
+import { shortName } from "../src/shared/domain.ts";
 import { makeMachine } from "./fixture.ts";
 
 const text = `# Skills
@@ -65,13 +67,19 @@ end
 cask "someone/tap/hex" if OS.mac?
 `;
 
+const kinds = { brew: "tool", cask: "app" } as const;
+
+/** `brew dotnet` for the line of a tool, without its tap. */
+const label = ({ kind, name }: BrewfileEntry) =>
+  `${kind === "app" ? "cask" : "brew"} ${shortName(name)}`;
+
 describe("taking things off a list", () => {
   it.each([
     ["with a comment", "brew", "dotnet", '  brew "dotnet" # the newest\n'],
     ["with a condition", "cask", "hex", 'cask "someone/tap/hex" if OS.mac?\n'],
     ["of the right type only", "cask", "fzf", '  cask "fzf"\n'],
   ] as const)("finds a Brewfile line %s", (_, type, name, line) => {
-    expect(dropFromBrewfile(brewfile, type, name)).toBe(
+    expect(dropFromBrewfile(brewfile, kinds[type], name)).toBe(
       brewfile.replace(line, "")
     );
   });
@@ -108,7 +116,9 @@ tdd = ""
   });
 
   it("knows the heading of each Brewfile line", () => {
-    const headings = brewfileHeadings(brewfile);
+    const headings = new Map(
+      parseBrewfile(brewfile).map((entry) => [label(entry), entry.heading])
+    );
 
     expect(headings.get("brew fzf")).toBe("Shell & Terminal");
     expect(headings.get("brew dotnet@8")).toBe("Languages");
@@ -120,7 +130,7 @@ const assign = (
   name: string,
   profile: string | null,
   before = brewfile
-) => assignInBrewfile(before, type, name, profile) ?? "";
+) => assignInBrewfile(before, kinds[type], name, profile) ?? "";
 
 describe("profiles in the Brewfile", () => {
   it("adds one to a line, and keeps its condition and comment", () => {
@@ -138,7 +148,13 @@ describe("profiles in the Brewfile", () => {
       '  brew "dotnet" if profile?("work") # the newest\n'
     );
     expect(next.match(/def profile\?/gu)).toHaveLength(1);
-    expect(brewfileProfiles(next)).toStrictEqual(
+    expect(
+      new Map(
+        parseBrewfile(next).flatMap((entry) =>
+          entry.profile === null ? [] : [[label(entry), entry.profile] as const]
+        )
+      )
+    ).toStrictEqual(
       new Map([
         ["brew dotnet", "work"],
         ["cask hex", "work"],
@@ -167,7 +183,7 @@ describe("profiles in the Brewfile", () => {
   });
 
   it("knows when there is no such line", () => {
-    expect(assignInBrewfile(brewfile, "brew", "hex", "work")).toBeUndefined();
+    expect(assignInBrewfile(brewfile, "tool", "hex", "work")).toBeUndefined();
   });
 });
 
@@ -210,7 +226,11 @@ unless OS.mac?
 end
 brew "fzf" # if you like it
 `;
-    const limits = brewfileLimits(conditional);
+    const limits = new Map(
+      parseBrewfile(conditional)
+        .filter(({ only }) => only !== "")
+        .map((entry) => [label(entry), entry])
+    );
 
     expect([...limits].map(([entry, { only }]) => [entry, only])).toStrictEqual(
       [

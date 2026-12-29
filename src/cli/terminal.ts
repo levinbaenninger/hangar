@@ -97,12 +97,11 @@ export const show = Effect.gen(function* () {
   const lists = yield* Lists;
   const network = yield* Network;
   const sync = yield* Sync;
-  const [sections, problems, files, others, machines] = yield* Effect.all(
+  const [sections, problems, files, machines] = yield* Effect.all(
     [
       inventory.sections,
       sync.problems,
       lists.trackedFiles,
-      lists.fileLimits,
       Effect.result(network.overview),
     ],
     { concurrency: "unbounded" }
@@ -111,7 +110,7 @@ export const show = Effect.gen(function* () {
     problems.length > 0
       ? problems.map((problem) => paint("red", `  ✗ Files: ${problem}`))
       : [
-          `  ${paint("green", "✓")} ${"Files".padEnd(20)}${files.filter((path) => !others.has(path)).length} tracked, edits are saved and pushed`,
+          `  ${paint("green", "✓")} ${"Files".padEnd(20)}${files.filter(({ only }) => only === "").length} tracked, edits are saved and pushed`,
         ];
   const now = yield* Clock.currentTimeMillis;
   yield* Console.log(
@@ -178,15 +177,13 @@ export const assign = Effect.fn("assign")(function* (
     });
   }
   // The whole Brewfile, also what is for other machines only.
-  const entries = yield* lists.headings;
+  const entries = yield* lists.brewfileEntries;
   const found = names.map((name) => ({
-    kinds: (
-      [
-        ["app", "cask"],
-        ["tool", "brew"],
-      ] as const
-    ).flatMap(([kind, type]) =>
-      entries.has(`${type} ${shortName(name)}`) ? [kind] : []
+    kinds: (["app", "tool"] as const).filter((kind) =>
+      entries.some(
+        (entry) =>
+          entry.kind === kind && shortName(entry.name) === shortName(name)
+      )
     ),
     name,
   }));

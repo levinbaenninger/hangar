@@ -17,7 +17,8 @@ import type {
   Share,
 } from "../../shared/domain.ts";
 import { DotError } from "../../shared/rpc.ts";
-import { Lists, shareLine } from "../lists/lists.ts";
+import { Lists } from "../lists/lists.ts";
+import { shareLine } from "../lists/toml.ts";
 import { Machine } from "../system/machine.ts";
 import { Shell } from "../system/shell.ts";
 import { Unreadable } from "../system/unreadable.ts";
