@@ -57,8 +57,21 @@ export const ifType = <T extends Entry["type"]>(
 ): Extract<Entry, { readonly type: T }> | undefined =>
   isType(entry, type) ? entry : undefined;
 
+const notHere = "Not for this machine";
+
+export const stateTitles: Record<ItemState, string> = {
+  away: notHere,
+  elsewhere: notHere,
+  ignored: "Ignored",
+  included: "Included",
+  listed: "On your list",
+  missing: "Missing",
+  unlisted: "Undecided",
+};
+
 /** What the user decided about items, by their id. */
 export type Decisions = Readonly<Record<string, ItemState>>;
+
 export const toEntries = (
   overview: Overview,
   decisions: Decisions

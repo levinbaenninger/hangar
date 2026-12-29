@@ -1,11 +1,11 @@
 import { For, Loading, Show, createMemo } from "solid-js";
 
-import type { Readable } from "../../shared/domain.ts";
 import { CopyButton } from "../components/terminal-command.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { usePanel } from "../state/address.ts";
 import { DotClient } from "../state/client.ts";
 import { useSettled } from "../state/results.ts";
+import type { Target } from "./facts.ts";
 import { toLines } from "./highlight.ts";
 
 const FilePicker = (props: {
@@ -30,7 +30,7 @@ const FilePicker = (props: {
   </select>
 );
 
-const Text = (props: { readonly target: Omit<Readable, "path"> }) => {
+const Text = (props: { readonly target: Target }) => {
   const panel = usePanel();
   const contents = useSettled(() =>
     DotClient.query("Read", {
@@ -87,9 +87,7 @@ const Text = (props: { readonly target: Omit<Readable, "path"> }) => {
 };
 
 /** The text of a skill, a plugin, a tracked file or an MCP server. */
-export const ContentsPart = (props: {
-  readonly target: Omit<Readable, "path">;
-}) => (
+export const ContentsPart = (props: { readonly target: Target }) => (
   <section class="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label="Contents">
     <Loading on={props.target.name} fallback={<Skeleton class="h-64 w-full" />}>
       <Text target={props.target} />
