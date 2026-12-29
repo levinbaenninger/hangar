@@ -69,7 +69,7 @@ const highlighter = () => {
   return made;
 };
 
-export interface Token {
+interface Token {
   readonly text: string;
   /** The colors of both themes, as CSS variables. */
   readonly style: Readonly<Record<string, string>>;

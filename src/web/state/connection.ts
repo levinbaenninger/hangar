@@ -5,7 +5,7 @@ import { leavePath, tokenHeader } from "../../shared/rpc.ts";
 import { DotClient, token } from "./client.ts";
 import { latest } from "./results.ts";
 
-export interface Connection {
+interface Connection {
   readonly isOpen: boolean;
   /** Why edits are not being saved or pushed. */
   readonly problems: readonly string[];
