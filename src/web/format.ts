@@ -25,3 +25,12 @@ export const hostOf = (url: string) =>
 
 export const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+/** A name or path as one word for a shell, whatever is in it. */
+export const quoted = (text: string) => {
+  // The shell only knows the home folder by a ~ that is not in quotes.
+  const [, home = "", rest = ""] =
+    /^(?<home>~\/)?(?<rest>.*)$/su.exec(text) ?? [];
+  const isPlain = /^[\w@./+-]+$/u.test(rest);
+  return isPlain ? text : `${home}'${rest.replaceAll("'", String.raw`'\''`)}'`;
+};

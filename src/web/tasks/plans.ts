@@ -1,6 +1,7 @@
 import { shortName } from "../../shared/domain.ts";
 import type { Item, OtherApp, Task } from "../../shared/domain.ts";
 import { singular } from "../../shared/groups.ts";
+import { quoted } from "../format.ts";
 
 /** A task with the words the dialog needs for it. */
 export interface Plan {
@@ -78,7 +79,9 @@ export const removePlan = (chosen: readonly Item[], from?: string): Plan => {
       items: items.map(({ kind, name }) => ({ kind, name })),
     },
     terminal:
-      items.length === 1 && only ? `dot remove ${shortName(only.name)}` : null,
+      items.length === 1 && only
+        ? `dot remove ${quoted(shortName(only.name))}`
+        : null,
   } as const;
   if (items.every((item) => item.remove === "unlist")) {
     return {
@@ -105,12 +108,6 @@ export const removePlan = (chosen: readonly Item[], from?: string): Plan => {
     failed: `Could not uninstall ${subject}`,
   };
 };
-
-/** The name as one word for a shell, whatever is in it. */
-const quoted = (name: string) =>
-  /^[\w.-]+$/u.test(name)
-    ? name
-    : `'${name.replaceAll("'", String.raw`'\''`)}'`;
 
 export const moveCommand = (app: string) => `dot move ${quoted(app)}`;
 
