@@ -5,8 +5,9 @@ import { DotError } from "../shared/rpc.ts";
 import { makeDefinitions } from "./agents/definitions.ts";
 import { Skills, bundledName } from "./agents/skills.ts";
 import { Lists } from "./lists/lists.ts";
+import { isThere } from "./system/files.ts";
 import { Machine } from "./system/machine.ts";
-import type { Unreadable } from "./system/shell.ts";
+import type { Unreadable } from "./system/unreadable.ts";
 
 const maxBytes = 300_000;
 const maxFiles = 400;
@@ -130,7 +131,7 @@ export class Contents extends Context.Service<
           }
           const place = yield* Effect.findFirst(
             yield* candidates({ name, path: wanted, type: kind }),
-            (one) => fs.exists(one).pipe(Effect.orElseSucceed(() => false))
+            (one) => isThere(fs, one)
           );
           if (place._tag === "None") {
             return yield* gone;

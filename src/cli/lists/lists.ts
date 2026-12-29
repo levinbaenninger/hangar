@@ -9,7 +9,7 @@ import {
 } from "../../shared/domain.ts";
 import type { Kind } from "../../shared/domain.ts";
 import { Machine } from "../system/machine.ts";
-import { Unreadable } from "../system/shell.ts";
+import { Unreadable } from "../system/unreadable.ts";
 
 const Names = Schema.Record(Schema.String, Schema.String).pipe(
   Schema.withDecodingDefaultKey(Effect.succeed({}))

@@ -43,10 +43,11 @@ import { Permission } from "../mac/permission.ts";
 import { Network } from "../network/network.ts";
 import { Setup } from "../setup.ts";
 import { Sync } from "../sync.ts";
+import { changedAt } from "../system/files.ts";
 import { Machine } from "../system/machine.ts";
 import { Shell } from "../system/shell.ts";
-import type { Unreadable } from "../system/shell.ts";
 import { asEvents } from "../system/tasks.ts";
+import type { Unreadable } from "../system/unreadable.ts";
 
 const pageFile = fileURLToPath(new URL("dot.html", import.meta.url));
 export const tokenPlaceholder = "%DOT_TOKEN%";
@@ -287,11 +288,7 @@ const runningFile = "~/.cache/dot/page.json";
 const program = import.meta.filename;
 const buildTime = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const { mtime } = yield* fs.stat(program);
-  return Option.match(mtime, {
-    onNone: () => 0,
-    onSome: (at) => at.getTime(),
-  });
+  return changedAt(yield* fs.stat(program)) ?? 0;
 }).pipe(Effect.orElseSucceed(() => 0));
 
 /** The usual address, so an old tab finds the page again. */

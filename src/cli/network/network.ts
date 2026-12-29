@@ -19,7 +19,8 @@ import type {
 import { DotError } from "../../shared/rpc.ts";
 import { Lists, shareLine } from "../lists/lists.ts";
 import { Machine } from "../system/machine.ts";
-import { Shell, Unreadable } from "../system/shell.ts";
+import { Shell } from "../system/shell.ts";
+import { Unreadable } from "../system/unreadable.ts";
 
 const Node = Schema.Struct({
   DNSName: Schema.String,

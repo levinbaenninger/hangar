@@ -3,18 +3,8 @@ import { Console, Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
 import { Kind, PortNumber, Profile } from "../shared/domain.ts";
-import { Skills } from "./agents/skills.ts";
-import { Changes } from "./changes.ts";
-import { Contents } from "./contents.ts";
-import { Casks } from "./homebrew/casks.ts";
-import { Inventory } from "./inventory.ts";
-import { Lists } from "./lists/lists.ts";
-import { Icons } from "./mac/icons.ts";
-import { Permission } from "./mac/permission.ts";
-import { Network } from "./network/network.ts";
 import { open, serve } from "./server/server.ts";
-import { Setup } from "./setup.ts";
-import { Sync } from "./sync.ts";
+import { services } from "./services.ts";
 import { Machine } from "./system/machine.ts";
 import { Shell } from "./system/shell.ts";
 import { listable } from "./terminal.ts";
@@ -158,22 +148,6 @@ const dot = Command.make("dot", {}, () => Terminal.show).pipe(
   ])
 );
 
-const base = Shell.layer.pipe(Layer.provideMerge(Machine.layer));
-const services = Layer.mergeAll(
-  Setup.layer,
-  Icons.layer,
-  Changes.layer,
-  Contents.layer
-).pipe(
-  Layer.provideMerge(Permission.layer),
-  Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
-  Layer.provideMerge(
-    Layer.mergeAll(Lists.layer, Sync.layer, Skills.layer, Casks.layer)
-  ),
-  Layer.provideMerge(base),
-  Layer.provideMerge(NodeServices.layer)
-);
-
 const fail = (error: { readonly message: string }) =>
   Console.error(`dot: ${error.message}`).pipe(
     Effect.andThen(
@@ -185,7 +159,13 @@ const fail = (error: { readonly message: string }) =>
 
 Command.run(dot, { version: "2.0.0" }).pipe(
   Effect.catchTag(["DotError", "NotAllowed", "Unreadable"], fail),
-  Effect.provide(services),
+  Effect.provide(
+    services.pipe(
+      Layer.provideMerge(Shell.layer),
+      Layer.provideMerge(Machine.layer),
+      Layer.provideMerge(NodeServices.layer)
+    )
+  ),
   (program) => {
     NodeRuntime.runMain(program);
   }

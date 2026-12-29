@@ -12,19 +12,21 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { isThere } from "./files.ts";
 import { Machine } from "./machine.ts";
-
-/** A source could not be read, so nothing can be said about what it holds. */
-export class Unreadable extends Schema.TaggedError<
-  Unreadable,
-  { readonly brand: unique symbol }
->()("Unreadable", {
-  message: Schema.String,
-}) {}
+import { Unreadable, unreadable } from "./unreadable.ts";
 
 export type Command = readonly [program: string, ...args: string[]];
 
 export const describe = (command: Command) => command.join(" ");
+
+/** The data in the JSON that a command printed. */
+export const parseOutput =
+  <S extends Schema.Constraint>(source: string, schema: S) =>
+  (output: string) =>
+    Schema.decodeEffect(Schema.fromJsonString(schema))(output).pipe(
+      Effect.mapError(unreadable(source))
+    );
 
 const text = (bytes: Stream.Stream<Uint8Array, unknown>) =>
   bytes.pipe(
@@ -95,9 +97,7 @@ export class Shell extends Context.Service<
             Effect.scoped,
             Effect.timeout("60 seconds"),
             Effect.catchTag(["PlatformError", "TimeoutError"], (error) =>
-              Effect.fail(
-                new Unreadable({ message: `${command[0]}: ${error.message}` })
-              )
+              Effect.fail(unreadable(command[0])(error))
             )
           )
       );
@@ -147,7 +147,7 @@ export class Shell extends Context.Service<
       const which = Effect.fn("Shell.which")((program: string) =>
         Effect.findFirst(
           machine.bins.map((bin) => path.join(bin, program)),
-          (file) => fs.exists(file).pipe(Effect.orElseSucceed(() => false))
+          (file) => isThere(fs, file)
         )
       );
 

@@ -5,10 +5,12 @@ import type { TaskEvent } from "../shared/domain.ts";
 import { Inventory, claudeServer } from "./inventory.ts";
 import { Lists, McpServer } from "./lists/lists.ts";
 import { Network } from "./network/network.ts";
+import { isThere } from "./system/files.ts";
 import { Machine } from "./system/machine.ts";
-import { Shell, Unreadable } from "./system/shell.ts";
+import { Shell } from "./system/shell.ts";
 import { asEvents } from "./system/tasks.ts";
 import type { Run } from "./system/tasks.ts";
+import { Unreadable } from "./system/unreadable.ts";
 
 const pstackRepo = "https://github.com/chhoumann/t3-pstack.git";
 
@@ -34,8 +36,7 @@ export class Setup extends Context.Service<
 
       const pstack = machine.at("~/.local/share/t3-pstack");
       const pstackInstaller = `${pstack}/tools/install.mjs`;
-      const exists = (file: string) =>
-        fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+      const exists = (file: string) => isThere(fs, file);
 
       const missing = (kind: Parameters<typeof inventory.find>[0]) =>
         inventory

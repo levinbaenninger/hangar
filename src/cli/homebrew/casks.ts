@@ -4,14 +4,15 @@ import {
   Effect,
   FileSystem,
   Layer,
-  Option,
   Path,
   Schema,
 } from "effect";
 
 import type { OtherApp } from "../../shared/domain.ts";
+import { changedAt, isThere } from "../system/files.ts";
 import { Machine } from "../system/machine.ts";
-import { Shell, Unreadable } from "../system/shell.ts";
+import { Shell } from "../system/shell.ts";
+import { Unreadable } from "../system/unreadable.ts";
 
 const Named = Schema.Union([
   Schema.String,
@@ -280,12 +281,8 @@ export class Casks extends Context.Service<
       const cache = machine.at("~/.cache/dot/casks.json");
 
       const age = Effect.gen(function* () {
-        const { mtime } = yield* fs.stat(cache);
-        const now = yield* Clock.currentTimeMillis;
-        return Option.match(mtime, {
-          onNone: () => day,
-          onSome: (at) => now - at.getTime(),
-        });
+        const at = changedAt(yield* fs.stat(cache));
+        return at === null ? day : (yield* Clock.currentTimeMillis) - at;
       }).pipe(Effect.orElseSucceed(() => day));
 
       const download = Effect.gen(function* () {
@@ -363,9 +360,10 @@ export class Casks extends Context.Service<
         return yield* Effect.forEach(
           apps,
           Effect.fnUntraced(function* ([file, app]) {
-            const isFromStore = yield* fs
-              .exists(path.join(app, "Contents/_MASReceipt"))
-              .pipe(Effect.orElseSucceed(() => false));
+            const isFromStore = yield* isThere(
+              fs,
+              path.join(app, "Contents/_MASReceipt")
+            );
             const name = file.replace(/\.app$/u, "");
             const installed = {
               bundleId: yield* plist(app, "CFBundleIdentifier"),

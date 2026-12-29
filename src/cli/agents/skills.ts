@@ -1,8 +1,9 @@
 import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect";
 
-import { makeReadData } from "../system/files.ts";
+import { makeReadData } from "../system/data.ts";
+import { isThere, namesIn } from "../system/files.ts";
 import { Machine } from "../system/machine.ts";
-import type { Unreadable } from "../system/shell.ts";
+import type { Unreadable } from "../system/unreadable.ts";
 
 const SkillLock = Schema.Struct({
   skills: Schema.Record(
@@ -97,20 +98,16 @@ export class Skills extends Context.Service<
       const readData = yield* makeReadData;
 
       const isSkill = (folder: string) =>
-        fs
-          .exists(path.join(folder, "SKILL.md"))
-          .pipe(Effect.orElseSucceed(() => false));
+        isThere(fs, path.join(folder, "SKILL.md"));
 
-      const namesIn = Effect.fnUntraced(function* (folder: string) {
-        const names = yield* fs
-          .readDirectory(folder)
-          .pipe(Effect.orElseSucceed(() => []));
-        return yield* Effect.filter(
-          names,
-          (name) => isSkill(path.join(folder, name)),
-          { concurrency: "unbounded" }
+      const skillsIn = (folder: string) =>
+        namesIn(fs, folder).pipe(
+          Effect.flatMap(
+            Effect.filter((name) => isSkill(path.join(folder, name)), {
+              concurrency: "unbounded",
+            })
+          )
         );
-      });
 
       const roots = [
         machine.at("~/.agents/skills"),
@@ -119,7 +116,7 @@ export class Skills extends Context.Service<
 
       const own = Effect.gen(function* () {
         const dotfiles = yield* fs.realPath(machine.at("~/.config/mise"));
-        const names = yield* namesIn(roots[0]);
+        const names = yield* skillsIn(roots[0]);
         const found = yield* Effect.filter(names, (name) =>
           fs.realPath(path.join(roots[0], name)).pipe(
             Effect.map((place) => place.startsWith(`${dotfiles}/`)),
@@ -185,7 +182,7 @@ export class Skills extends Context.Service<
               if (yield* isSkill(place)) {
                 return [place];
               }
-              const names = yield* namesIn(place);
+              const names = yield* skillsIn(place);
               return names.map((name) => path.join(place, name));
             }),
             { concurrency: "unbounded" }
@@ -228,13 +225,13 @@ export class Skills extends Context.Service<
 
       return Skills.of({
         bundled,
-        claude: namesIn(roots[1]),
+        claude: skillsIn(roots[1]),
         describe,
         folders: (name) => roots.map((root) => path.join(root, name)),
         marketSource,
         own,
         plugins,
-        shared: namesIn(roots[0]),
+        shared: skillsIn(roots[0]),
         sources,
       });
     })

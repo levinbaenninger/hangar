@@ -1,8 +1,10 @@
-import { Context, Effect, FileSystem, Layer, Option, Path } from "effect";
+import { Context, Effect, FileSystem, Layer, Path } from "effect";
 
 import { Inventory } from "../inventory.ts";
+import { changedAt } from "../system/files.ts";
 import { Machine } from "../system/machine.ts";
-import { Shell, Unreadable } from "../system/shell.ts";
+import { Shell } from "../system/shell.ts";
+import { Unreadable } from "../system/unreadable.ts";
 
 /** Twice the size the page shows them at. */
 const pixels = 72;
@@ -25,23 +27,13 @@ export class Icons extends Context.Service<
       const shell = yield* Shell;
       const cache = machine.at("~/.cache/dot/icons");
 
-      const changedAt = (file: string) =>
-        fs.stat(file).pipe(
-          Effect.map((info) =>
-            Option.match(info.mtime, {
-              onNone: () => 0,
-              onSome: (at) => at.getTime(),
-            })
-          )
-        );
-
       const convert = Effect.fnUntraced(function* (app: string, png: string) {
         const plist = path.join(app, "Contents/Info.plist");
-        const isFresh = yield* Effect.all([
-          changedAt(png),
-          changedAt(plist),
-        ]).pipe(
-          Effect.map(([made, updated]) => made > updated),
+        const isFresh = yield* Effect.all([fs.stat(png), fs.stat(plist)]).pipe(
+          Effect.map(
+            ([made, updated]) =>
+              (changedAt(made) ?? 0) > (changedAt(updated) ?? 0)
+          ),
           Effect.orElseSucceed(() => false)
         );
         if (!isFresh) {

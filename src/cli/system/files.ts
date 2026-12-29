@@ -1,37 +1,14 @@
-import { Effect, FileSystem, Schema } from "effect";
-import { parse } from "smol-toml";
+import { Effect, Option } from "effect";
+import type { FileSystem } from "effect";
 
-import { Machine } from "./machine.ts";
-import { Unreadable } from "./shell.ts";
+/** Whether a file or folder is there, also when a folder above it can't be read. */
+export const isThere = (fs: FileSystem.FileSystem, path: string) =>
+  fs.exists(path).pipe(Effect.orElseSucceed(() => false));
 
-/** Makes the function that reads JSON and TOML files of other programs. */
-export const makeReadData = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const machine = yield* Machine;
+/** What is in a folder. Nothing, when there is no such folder. */
+export const namesIn = (fs: FileSystem.FileSystem, folder: string) =>
+  fs.readDirectory(folder).pipe(Effect.orElseSucceed((): string[] => []));
 
-  /** Answers with `empty` for a file that isn't there yet, such as on a new machine. */
-  return Effect.fnUntraced(function* <S extends Schema.Constraint>(
-    name: string,
-    schema: S,
-    empty: S["Type"]
-  ) {
-    const full = machine.at(name);
-    const isThere = yield* fs
-      .exists(full)
-      .pipe(Effect.orElseSucceed(() => false));
-    if (!isThere) {
-      return empty;
-    }
-    const failed = (error: { readonly message: string }) =>
-      new Unreadable({ message: `${name}: ${error.message}` });
-    const text = yield* fs.readFileString(full).pipe(Effect.mapError(failed));
-    const data = yield* Effect.try({
-      catch: (cause) => failed({ message: String(cause) }),
-      try: (): unknown =>
-        name.endsWith(".toml") ? parse(text) : JSON.parse(text),
-    });
-    return yield* Schema.decodeUnknownEffect(schema)(data).pipe(
-      Effect.mapError(failed)
-    );
-  });
-});
+/** When a file last changed, in milliseconds. */
+export const changedAt = ({ mtime }: FileSystem.File.Info) =>
+  Option.getOrNull(Option.map(mtime, (at) => at.getTime()));

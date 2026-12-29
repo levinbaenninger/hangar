@@ -2,18 +2,10 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Ref, Stream } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
-import { Skills } from "../src/cli/agents/skills.ts";
-import { Changes } from "../src/cli/changes.ts";
-import { Contents } from "../src/cli/contents.ts";
-import { Casks } from "../src/cli/homebrew/casks.ts";
-import { Inventory } from "../src/cli/inventory.ts";
-import { Lists } from "../src/cli/lists/lists.ts";
-import { Permission } from "../src/cli/mac/permission.ts";
-import { Network } from "../src/cli/network/network.ts";
-import { Setup } from "../src/cli/setup.ts";
-import { Sync } from "../src/cli/sync.ts";
+import { services } from "../src/cli/services.ts";
 import { Machine } from "../src/cli/system/machine.ts";
-import { Shell, Unreadable, describe } from "../src/cli/system/shell.ts";
+import { Shell, describe } from "../src/cli/system/shell.ts";
+import { Unreadable } from "../src/cli/system/unreadable.ts";
 
 const brewfile = `# Languages
 brew "python" # runs things
@@ -319,16 +311,7 @@ export const makeMachine = (differences: Differences = {}) =>
       ),
       Layer.succeed(Shell, makeShell(home, ran, effects, differences))
     );
-    const layer = Layer.mergeAll(
-      Setup.layer,
-      Changes.layer,
-      Contents.layer
-    ).pipe(
-      Layer.provideMerge(Permission.layer),
-      Layer.provideMerge(Layer.mergeAll(Inventory.layer, Network.layer)),
-      Layer.provideMerge(
-        Layer.mergeAll(Lists.layer, Sync.layer, Skills.layer, Casks.layer)
-      ),
+    const layer = services.pipe(
       Layer.provideMerge(base),
       Layer.provideMerge(NodeServices.layer)
     );

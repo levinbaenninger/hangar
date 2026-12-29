@@ -32,10 +32,11 @@ import {
   agentsLine,
 } from "./lists/lists.ts";
 import type { McpServer } from "./lists/lists.ts";
-import { makeReadData } from "./system/files.ts";
+import { makeReadData } from "./system/data.ts";
 import { Machine } from "./system/machine.ts";
-import { Shell, Unreadable } from "./system/shell.ts";
+import { Shell } from "./system/shell.ts";
 import type { Command } from "./system/shell.ts";
+import { Unreadable } from "./system/unreadable.ts";
 
 type Notes = Readonly<Record<string, string>>;
 

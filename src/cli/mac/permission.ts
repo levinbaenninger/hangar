@@ -3,7 +3,7 @@ import { Context, Effect, Layer, Path } from "effect";
 import { NotAllowed } from "../../shared/rpc.ts";
 import { Machine } from "../system/machine.ts";
 import { Shell } from "../system/shell.ts";
-import type { Unreadable } from "../system/shell.ts";
+import type { Unreadable } from "../system/unreadable.ts";
 
 /**
  * macOS lets an app change other apps only when it has the permission "App

@@ -2,6 +2,8 @@ import { hostname, platform } from "node:os";
 
 import { Config, Context, Effect, FileSystem, Layer, Path } from "effect";
 
+import { isThere } from "./files.ts";
+
 const candidateBins = [
   "~/.vite-plus/bin",
   "~/.local/bin",
@@ -59,18 +61,16 @@ export class Machine extends Context.Service<
       const at = (file: string) =>
         file.startsWith("~/") ? path.join(home, file.slice(2)) : file;
       const present = yield* Effect.filter(candidateBins.map(at), (bin) =>
-        fs.exists(bin).pipe(Effect.orElseSucceed(() => false))
+        isThere(fs, bin)
       );
       const bins = [...new Set([...present, ...inherited.split(":")])];
-      const exists = (file: string) =>
-        fs.exists(file).pipe(Effect.orElseSucceed(() => false));
       const standIns = yield* Effect.filter(
         Object.entries(windowsPrograms),
         Effect.fnUntraced(function* ([name, file]) {
           const own = yield* Effect.filter(bins, (bin) =>
-            exists(path.join(bin, name))
+            isThere(fs, path.join(bin, name))
           );
-          return own.length === 0 && (yield* exists(file));
+          return own.length === 0 && (yield* isThere(fs, file));
         })
       );
       return Machine.of({
@@ -79,7 +79,7 @@ export class Machine extends Context.Service<
         bins,
         home,
         host: hostname().split(".")[0] ?? "This machine",
-        interop: (yield* exists(wslSocket)) ? wslSocket : "",
+        interop: (yield* isThere(fs, wslSocket)) ? wslSocket : "",
         isMac: platform() === "darwin",
         standIns: Object.fromEntries(standIns),
         startedBy: yield* Config.String("__CFBundleIdentifier").pipe(

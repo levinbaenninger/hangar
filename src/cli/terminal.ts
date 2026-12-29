@@ -21,8 +21,8 @@ import { Network } from "./network/network.ts";
 import { Setup } from "./setup.ts";
 import { Sync } from "./sync.ts";
 import { Shell, describe } from "./system/shell.ts";
-import type { Unreadable } from "./system/shell.ts";
 import type { Run } from "./system/tasks.ts";
+import type { Unreadable } from "./system/unreadable.ts";
 
 type Style = Parameters<typeof styleText>[0];
 const paint = (style: Style, text: string) =>
