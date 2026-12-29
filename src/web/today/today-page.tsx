@@ -3,15 +3,13 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 
 import { daysUntil, itemId, kindTitles } from "../../shared/domain.ts";
 import type { Group } from "../../shared/groups.ts";
+import { ActionRow, RowIcon } from "../components/action-row.tsx";
 import { EntryIcon } from "../components/entry-icon.tsx";
-import { Help, IconButton } from "../components/icon-button.tsx";
-import {
-  ActionRow,
-  PageLayout,
-  RowIcon,
-  Rows,
-  Section,
-} from "../components/page-layout.tsx";
+import { Help } from "../components/help.tsx";
+import { IconButton } from "../components/icon-button.tsx";
+import { PageLayout } from "../components/page-layout.tsx";
+import { Rows } from "../components/rows.tsx";
+import { Section } from "../components/section.tsx";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
 import {
   Empty,

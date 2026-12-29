@@ -4,7 +4,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { For, Show, createEffect, createMemo } from "solid-js";
 
 import { NotAllowed } from "../../shared/rpc.ts";
-import { Command } from "../components/icon-button.tsx";
+import { TerminalCommand } from "../components/terminal-command.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
   Dialog,
@@ -98,7 +98,7 @@ const Blocked = (props: {
         {(command) => (
           <div class="grid gap-2">
             <p>Or run it in another terminal that may do this already:</p>
-            <Command text={command()} />
+            <TerminalCommand text={command()} />
           </div>
         )}
       </Show>
@@ -267,7 +267,7 @@ export const TaskDialog = () => {
                   {(command) => (
                     <div class="grid gap-2">
                       <p>It needs your password. Run this in a terminal:</p>
-                      <Command text={command()} />
+                      <TerminalCommand text={command()} />
                     </div>
                   )}
                 </Show>

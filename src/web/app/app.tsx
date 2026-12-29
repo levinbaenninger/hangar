@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-solid";
 import type { JSX } from "@solidjs/web";
 import { Errored, For, Loading, Show, createSignal } from "solid-js";
 
-import { Command } from "../components/icon-button.tsx";
+import { TerminalCommand } from "../components/terminal-command.tsx";
 import {
   Alert,
   AlertDescription,
@@ -47,7 +47,7 @@ const Disconnected = () => (
       <EmptyDescription>This page returns when it does.</EmptyDescription>
     </EmptyHeader>
     <EmptyContent>
-      <Command text="dot open" />
+      <TerminalCommand text="dot open" />
     </EmptyContent>
   </Empty>
 );

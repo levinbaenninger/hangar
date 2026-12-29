@@ -11,7 +11,7 @@ import type {
 import { canHaveProfile, isForOthers } from "../../shared/domain.ts";
 import { singular } from "../../shared/groups.ts";
 import { EntryIcon } from "../components/entry-icon.tsx";
-import { Command } from "../components/icon-button.tsx";
+import { TerminalCommand } from "../components/terminal-command.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
   Sheet,
@@ -76,7 +76,7 @@ const Task = (props: {
 }) => (
   <section class="grid gap-2">
     <h3 class="text-muted-foreground">{props.title}</h3>
-    <Command text={props.command} />
+    <TerminalCommand text={props.command} />
     <Show when={props.note}>
       {(note) => <p class="text-muted-foreground">{note()}</p>}
     </Show>

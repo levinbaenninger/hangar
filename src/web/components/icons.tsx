@@ -15,6 +15,8 @@ type Glyph =
   | "sun"
   | "trash";
 
+export type IconName = Page | Glyph;
+
 // Paths from Lucide (https://lucide.dev), ISC License, Lucide Icons and Contributors.
 const paths = {
   app: [
@@ -106,10 +108,10 @@ const paths = {
     "M10 11v6",
     "M14 11v6",
   ],
-} satisfies Record<Page | Glyph, readonly string[]>;
+} satisfies Record<IconName, readonly string[]>;
 
 export const Icon = (
-  props: { readonly name: Page | Glyph } & ComponentProps<"svg">
+  props: { readonly name: IconName } & ComponentProps<"svg">
 ) => (
   <svg
     viewBox="0 0 24 24"

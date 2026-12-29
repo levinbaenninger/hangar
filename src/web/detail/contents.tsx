@@ -1,7 +1,7 @@
 import { For, Loading, Show, createMemo } from "solid-js";
 
 import type { Readable } from "../../shared/domain.ts";
-import { CopyButton } from "../components/icon-button.tsx";
+import { CopyButton } from "../components/terminal-command.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { usePanel } from "../state/address.ts";
 import { DotClient } from "../state/client.ts";

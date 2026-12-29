@@ -2,14 +2,15 @@ import { For, Show, createMemo } from "solid-js";
 
 import { daysUntil } from "../../shared/domain.ts";
 import type { LocalPort, Peer, Share } from "../../shared/domain.ts";
-import { Command, CopyButton, Help } from "../components/icon-button.tsx";
+import { ActionRow, RowIcon } from "../components/action-row.tsx";
+import { Help } from "../components/help.tsx";
+import { PageLayout } from "../components/page-layout.tsx";
+import { Rows } from "../components/rows.tsx";
+import { Section } from "../components/section.tsx";
 import {
-  ActionRow,
-  PageLayout,
-  RowIcon,
-  Rows,
-  Section,
-} from "../components/page-layout.tsx";
+  TerminalCommand,
+  CopyButton,
+} from "../components/terminal-command.tsx";
 import {
   Alert,
   AlertDescription,
@@ -102,7 +103,7 @@ const MachineRow = (props: { readonly peer: Peer; readonly now: number }) => {
               </a>
             }
           >
-            <Command text="dot renew" />
+            <TerminalCommand text="dot renew" />
           </Show>
         </div>
       </Show>
