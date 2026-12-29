@@ -10,10 +10,10 @@ import {
   AlertTitle,
 } from "../components/ui/alert.tsx";
 import { useFilter } from "../state/address.ts";
-import { useSharing, networkAtom } from "../state/network.ts";
+import { networkAtom, useSharing } from "../state/network.ts";
 import { useSettled } from "../state/results.ts";
 import { AddressRow } from "./address-row.tsx";
-import { toAddresses, localPorts } from "./addresses.ts";
+import { localPorts, toAddresses } from "./addresses.ts";
 import { MachineRow } from "./machine-row.tsx";
 import { PortRow } from "./port-row.tsx";
 

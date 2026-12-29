@@ -3,7 +3,7 @@ import { createMemo } from "solid-js";
 
 import { otherTheme, setTheme, theme } from "../app/theme.ts";
 import { localPorts } from "../machines/addresses.ts";
-import { useSharing, networkAtom } from "../state/network.ts";
+import { networkAtom, useSharing } from "../state/network.ts";
 import { missingAtom } from "../state/overview.ts";
 import { useRefresh } from "../state/refresh.ts";
 import { latest } from "../state/results.ts";

@@ -9,8 +9,8 @@ import {
   DialogTitle,
 } from "../components/ui/dialog.tsx";
 import { Spinner } from "../components/ui/spinner.tsx";
-import type { TaskLog, LogLine } from "./log.ts";
 import { needsPassword } from "./log.ts";
+import type { LogLine, TaskLog } from "./log.ts";
 import type { Plan } from "./plans.ts";
 
 const lineClass: Record<LogLine["type"], string> = {

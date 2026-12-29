@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
-import type { IconName } from "./icons.tsx";
 import { Icon } from "./icons.tsx";
+import type { IconName } from "./icons.tsx";
 import { Item, ItemActions, ItemContent } from "./ui/item.tsx";
 
 /** A row with something to do at its end. */

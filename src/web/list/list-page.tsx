@@ -14,10 +14,10 @@ import { pageTitles } from "../state/pages.ts";
 import type { Page } from "../state/pages.ts";
 import { movePlan, removePlan } from "../tasks/plans.ts";
 import { useStart } from "../tasks/start.ts";
-import { appChips, chipOrder, chipOf, toChips } from "./chips.ts";
+import { appChips, chipOf, chipOrder, toChips } from "./chips.ts";
 import { EntryRow } from "./entry-row.tsx";
-import type { ListRow } from "./rows.ts";
 import { startsClosed, toRow } from "./rows.ts";
+import type { ListRow } from "./rows.ts";
 
 /** What can be done with a whole group at once. */
 const BlockAction = (props: { readonly block: Block<ListRow> }) => {

@@ -10,7 +10,7 @@ import { messageOf } from "../format.ts";
 import { usePanel } from "../state/address.ts";
 import { latest } from "../state/results.ts";
 import { Blocked } from "./blocked.tsx";
-import { failedSteps, emptyLog } from "./log.ts";
+import { emptyLog, failedSteps } from "./log.ts";
 import { Progress } from "./progress.tsx";
 import { Question } from "./question.tsx";
 import { planAtom, taskAtom } from "./start.ts";

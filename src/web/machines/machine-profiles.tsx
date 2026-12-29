@@ -7,12 +7,12 @@ import { useChange } from "../state/change.ts";
 import { DotClient } from "../state/client.ts";
 import { overviewKeys, profilesAtom } from "../state/overview.ts";
 
-const useProfilesAtom = DotClient.mutation("UseProfiles");
+const saveProfilesAtom = DotClient.mutation("UseProfiles");
 
 /** What this machine is for. It can be several things at once. */
 export const MachineProfiles = () => {
   const profiles = useAtomValue(() => profilesAtom);
-  const save = useAtomSet(() => useProfilesAtom, { mode: "promise" });
+  const save = useAtomSet(() => saveProfilesAtom, { mode: "promise" });
   const { isBusy, run } = useChange();
   return (
     <fieldset class="flex flex-wrap items-center gap-0.5">

@@ -5,7 +5,7 @@ import { Button } from "../components/ui/button.tsx";
 import { moveCommand, movePlan } from "../tasks/plans.ts";
 import { useStart } from "../tasks/start.ts";
 import { appFacts } from "./facts.ts";
-import { Facts, Rule, CommandPart } from "./parts.tsx";
+import { CommandPart, Facts, Rule } from "./parts.tsx";
 
 /** An app that Homebrew did not install, and how it could take over. */
 export const AppDetail = (props: { readonly app: OtherApp }) => {

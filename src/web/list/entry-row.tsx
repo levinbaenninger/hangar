@@ -5,9 +5,9 @@ import { pageRows } from "../components/rows.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Item, ItemContent } from "../components/ui/item.tsx";
 import { usePanel } from "../state/address.ts";
-import { stateTitles, entryName, isAway, pageOf } from "../state/entries.ts";
+import { entryName, isAway, pageOf, stateTitles } from "../state/entries.ts";
 import type { Entry } from "../state/entries.ts";
-import { machinesOf, markOf, aboutEntry } from "./rows.ts";
+import { aboutEntry, machinesOf, markOf } from "./rows.ts";
 
 /** Arrow keys move through the rows. */
 const moveFocus = (event: KeyboardEvent) => {

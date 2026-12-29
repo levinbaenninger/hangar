@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 
-import type { IconName } from "./icons.tsx";
 import { Icon } from "./icons.tsx";
+import type { IconName } from "./icons.tsx";
 import { Button } from "./ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.tsx";
 

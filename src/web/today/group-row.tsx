@@ -8,7 +8,7 @@ import { IconButton } from "../components/icon-button.tsx";
 import { pageRows } from "../components/rows.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { usePanel } from "../state/address.ts";
-import { keepHint, canKeep } from "../state/choices.ts";
+import { canKeep, keepHint } from "../state/choices.ts";
 import type { Choice } from "../state/choices.ts";
 import { useDecide } from "../state/decide.ts";
 import { removePlan } from "../tasks/plans.ts";
