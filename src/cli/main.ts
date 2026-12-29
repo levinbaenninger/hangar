@@ -3,7 +3,8 @@ import { Console, Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
 import { Kind, PortNumber, Profile } from "../shared/domain.ts";
-import { open, serve } from "./server/server.ts";
+import { open } from "./server/open.ts";
+import { serve } from "./server/server.ts";
 import { services } from "./services.ts";
 import { Machine } from "./system/machine.ts";
 import { Shell } from "./system/shell.ts";
