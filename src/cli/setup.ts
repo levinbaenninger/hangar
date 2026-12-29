@@ -7,6 +7,7 @@ import type { McpServer } from "./agents/servers.ts";
 import { Kinds } from "./kinds/kinds.ts";
 import { Lists } from "./lists/lists.ts";
 import { Network } from "./network/network.ts";
+import { serveCommand } from "./network/tailscale.ts";
 import { isThere } from "./system/files.ts";
 import { Machine } from "./system/machine.ts";
 import { Shell } from "./system/shell.ts";
@@ -171,15 +172,8 @@ export class Setup extends Context.Service<
         const shares = yield* network.missing.pipe(
           Effect.orElseSucceed(() => [])
         );
-        for (const { port, protocol } of shares) {
-          yield* run(
-            "tailscale",
-            "serve",
-            "--yes",
-            "--bg",
-            `--${protocol}=${port}`,
-            String(port)
-          );
+        for (const share of shares) {
+          yield* run(...serveCommand(share));
         }
 
         if (
