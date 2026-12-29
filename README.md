@@ -18,8 +18,6 @@ vp run start    # build, then open the page with your real lists
 vp run deploy   # build, then install it in ~/.local/share/dot
 ```
 
-This is the `dot` branch of `dotfiles-sync`. mise writes the `main` branch, so never merge the two. The code is not in the synced folder itself: mise checks every synced version for secrets, code sets that check off, and then nothing syncs any more.
-
 `vp run start` writes to your real lists when you click Keep or Ignore. Uninstalling an app or tool is real everywhere, also in the sandbox: Homebrew has no copy. Skills are safe to remove there.
 
 Without a terminal, `SUDO_ASKPASS` answers the password question of Homebrew's installers. They also replace an App Store copy cleanly, as OneNote, Excel, Word and PowerPoint showed.
