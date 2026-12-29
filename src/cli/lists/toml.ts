@@ -1,7 +1,7 @@
 import { ListLine } from "../../shared/domain.ts";
 import type { Protocol } from "../../shared/domain.ts";
 
-/** These edit the text, so comments, order and alignment stay as they are. */
+// Everything here edits the text, so comments, order and alignment stay.
 
 const bare = /^[\w-]+$/u;
 const key = (name: string) => (bare.test(name) ? name : JSON.stringify(name));
