@@ -18,7 +18,7 @@ import { SidebarTrigger } from "../components/ui/sidebar.tsx";
 import { paletteOpenAtom } from "../palette/palette.tsx";
 import { installedPages, pageTitles } from "../state/pages.ts";
 import { useRefresh } from "../state/refresh.ts";
-import { isDark, setTheme } from "./theme.ts";
+import { otherTheme, setTheme } from "./theme.ts";
 
 const Crumbs = () => {
   const matches = useRouteMatches();
@@ -76,10 +76,10 @@ export const TopBar = () => {
           onClick={refresh}
         />
         <IconButton
-          icon={isDark() ? "sun" : "moon"}
-          label={isDark() ? "Light theme" : "Dark theme"}
+          icon={otherTheme().icon}
+          label={otherTheme().title}
           onClick={() => {
-            setTheme(isDark() ? "light" : "dark");
+            setTheme(otherTheme().name);
           }}
         />
       </div>
