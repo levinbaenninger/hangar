@@ -67,10 +67,10 @@ export const toEntries = (
   ...overview.sections.flatMap((section) =>
     section.items.map((item): Entry => {
       const id = itemId(item);
-      // Only a kept item gets a profile, so that decision is old news.
-      const state = isForOthers(item.state)
-        ? item.state
-        : (decisions[id] ?? item.state);
+      // Only a kept item gets a profile or goes missing, so that decision is
+      // old news.
+      const isLater = item.state === "missing" || isForOthers(item.state);
+      const state = isLater ? item.state : (decisions[id] ?? item.state);
       return { id, item: { ...item, state }, type: "item" };
     })
   ),
