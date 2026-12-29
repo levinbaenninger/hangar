@@ -11,6 +11,7 @@ export type AgentsTable =
   | "codex-skills"
   | "ignore"
   | "npm"
+  | "plugin-folders"
   | "skills";
 
 /** A line of agents.toml, with the table it belongs to in front: `[npm] "t3" = ""`. */

@@ -123,7 +123,9 @@ export class Inventory extends Context.Service<
         const [found, describe] = yield* Effect.all(
           [
             section(kind, ignored),
-            kinds[kind].describe ?? Effect.succeed(null),
+            // Without descriptions the rest is still worth showing.
+            kinds[kind].describe?.pipe(Effect.orElseSucceed(() => null)) ??
+              Effect.succeed(null),
           ],
           { concurrency: "unbounded" }
         );

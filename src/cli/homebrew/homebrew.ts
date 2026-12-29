@@ -1,7 +1,16 @@
-import { Context, Effect, Layer, Option, Path, Schema } from "effect";
+import {
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Schema,
+} from "effect";
 
 import type { BrewfileKind } from "../lists/brewfile.ts";
 import { Lists } from "../lists/lists.ts";
+import { isThere } from "../system/files.ts";
 import { Shell, parseOutput } from "../system/shell.ts";
 import { Unreadable } from "../system/unreadable.ts";
 import { Artifacts } from "./catalog.ts";
@@ -54,6 +63,7 @@ export class Homebrew extends Context.Service<
   static readonly layer = Layer.effect(
     Homebrew,
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
       const lists = yield* Lists;
       const path = yield* Path.Path;
       const shell = yield* Shell;
@@ -144,16 +154,20 @@ export class Homebrew extends Context.Service<
             })
           )
         ),
-        wanted: (kind) =>
-          shell
-            .read(
+        wanted: Effect.fnUntraced(function* (kind) {
+          if (!(yield* isThere(fs, lists.brewfile))) {
+            return [];
+          }
+          return words(
+            yield* shell.read(
               "brew",
               "bundle",
               "list",
               flags[kind],
               `--file=${lists.brewfile}`
             )
-            .pipe(Effect.map(words)),
+          );
+        }),
       });
     })
   );

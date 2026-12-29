@@ -14,6 +14,13 @@ const apply = (machine: Machine) =>
     Effect.provide(machine.layer)
   );
 
+const update = (machine: Machine) =>
+  Effect.gen(function* () {
+    const setup = yield* Setup;
+    const shell = yield* Shell;
+    yield* asEvents(shell, setup.update).pipe(Stream.runDrain);
+  }).pipe(Effect.provide(machine.layer));
+
 /** Wants more than the machine has, of everything that is set up. */
 const want = Effect.fnUntraced(function* (machine: Machine) {
   const lists = "~/.config/mise";
@@ -24,14 +31,20 @@ const want = Effect.fnUntraced(function* (machine: Machine) {
   );
   yield* machine.write(
     `${lists}/agents/mcp.toml`,
-    '[mcp_servers.mdn]\nurl = "https://mdn"\n\n[mcp_servers.paper]\ncommand = "paper"\nargs = ["new"]\n\n[mcp_servers.same]\ncommand = "same"\nenv = { A = "1" }\n'
+    '[mcp_servers.mdn]\nurl = "https://mdn"\n\n[mcp_servers.paper]\ncommand = "paper"\nargs = ["new"]\n\n[mcp_servers.same]\ncommand = "same"\nenv = { A = "1", B = "2" }\n'
   );
   yield* machine.write(
     "~/.claude.json",
     JSON.stringify({
       mcpServers: {
         paper: { command: "paper", type: "stdio" },
-        same: { args: [], command: "same", env: { A: "1" }, type: "stdio" },
+        // In another order, which is no reason to reset its login.
+        same: {
+          args: [],
+          command: "same",
+          env: { B: "2", A: "1" },
+          type: "stdio",
+        },
       },
     })
   );
@@ -43,6 +56,7 @@ describe("dot apply", () => {
     Effect.gen(function* () {
       const machine = yield* makeMachine();
       yield* want(machine);
+      yield* machine.write("~/.config/mise/hooks/after-apply", "#!/bin/sh");
       yield* apply(machine);
 
       expect(yield* machine.commands).toMatchInlineSnapshot(`
@@ -58,8 +72,7 @@ describe("dot apply", () => {
           "claude mcp remove --scope user paper",
           "claude mcp add-json --scope user paper {"args":["new"],"command":"paper","type":"stdio"}",
           "tailscale serve --yes --bg --http=8080 8080",
-          "git clone --depth 1 https://github.com/chhoumann/t3-pstack.git ~/.local/share/t3-pstack",
-          "node ~/.local/share/t3-pstack/tools/install.mjs update",
+          "~/.config/mise/hooks/after-apply",
         ]
       `);
       // Claude finds the skill where Codex has it.
@@ -70,7 +83,7 @@ describe("dot apply", () => {
   );
 
   it.effect(
-    "installs both agents on Linux, and leaves a broken setup of Codex alone",
+    "installs Claude Code when a list needs it, and leaves a broken setup of Codex alone",
     () =>
       Effect.gen(function* () {
         const machine = yield* makeMachine({
@@ -84,14 +97,12 @@ describe("dot apply", () => {
             mcpServers: { mdn: { type: "http", url: "https://mdn" } },
           })
         );
-        yield* machine.write("~/.local/share/t3-pstack/tools/install.mjs", "");
         yield* apply(machine);
 
         expect(yield* machine.commands).toMatchInlineSnapshot(`
         [
           "mise dot apply --yes",
           "bash -c curl -fsSL https://claude.ai/install.sh | bash",
-          "vp add -g @openai/codex",
           "npx -y skills@latest add shadcn/improve --global --agent codex --yes --skill improve",
         ]
       `);
@@ -99,12 +110,18 @@ describe("dot apply", () => {
   );
 });
 
-const update = (machine: Machine) =>
-  Effect.gen(function* () {
-    const setup = yield* Setup;
-    const shell = yield* Shell;
-    yield* asEvents(shell, setup.update).pipe(Stream.runDrain);
-  }).pipe(Effect.provide(machine.layer));
+describe("dot apply and dot update without any lists", () => {
+  it.effect("installs and updates nothing", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine({ without: ["claude"] });
+      yield* machine.removeAll("~/.config/mise");
+      yield* apply(machine);
+      yield* update(machine);
+
+      expect(yield* machine.commands).toStrictEqual(["mise dot apply --yes"]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
 
 describe("dot update", () => {
   it.effect("updates what no other program updates", () =>
@@ -124,25 +141,24 @@ describe("dot update", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
-  it.effect("updates dot and t3-pstack where their source is here", () =>
-    Effect.gen(function* () {
-      const machine = yield* makeMachine();
-      yield* machine.write("~/.local/share/dot/source/package.json", "{}");
-      yield* machine.write("~/.local/share/t3-pstack/tools/install.mjs", "");
-      yield* update(machine);
+  it.effect(
+    "updates dot where its source is, then runs the user's script",
+    () =>
+      Effect.gen(function* () {
+        const machine = yield* makeMachine();
+        yield* machine.write("~/.local/share/dot/source/package.json", "{}");
+        yield* machine.write("~/.config/mise/hooks/after-update", "#!/bin/sh");
+        yield* update(machine);
 
-      expect(yield* machine.commands).toMatchInlineSnapshot(`
+        expect(yield* machine.commands).toMatchInlineSnapshot(`
         [
           "npx -y skills@latest update --global --yes",
-          "claude plugin marketplace update",
-          "vp update -g",
           "git -C ~/.local/share/dot/source pull --ff-only",
           "vp -C ~/.local/share/dot/source install",
           "vp -C ~/.local/share/dot/source run deploy",
-          "git -C ~/.local/share/t3-pstack pull --ff-only",
-          "node ~/.local/share/t3-pstack/tools/install.mjs update",
+          "~/.config/mise/hooks/after-update",
         ]
       `);
-    }).pipe(Effect.provide(NodeServices.layer))
+      }).pipe(Effect.provide(NodeServices.layer))
   );
 });

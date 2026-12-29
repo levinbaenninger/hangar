@@ -25,6 +25,9 @@ tdd = "mattpocock/skills"
 
 [claude-plugins]
 
+[plugin-folders]
+"~/.local/share/t3-pstack/plugin" = "chhoumann/t3-pstack"
+
 [npm]
 
 [ignore]
@@ -205,7 +208,7 @@ const makeShell = (
   });
 
 /** A plugin that Claude doesn't list, because T3 Code loads it. */
-export const addPstack = Effect.fnUntraced(function* (machine: {
+export const addPluginFolder = Effect.fnUntraced(function* (machine: {
   readonly write: (
     path: string,
     content: string
@@ -317,9 +320,11 @@ export const makeMachine = (differences: Differences = {}) =>
     );
     const read = (path: string) => fs.readFileString(at(path));
     const remove = (path: string) => fs.remove(at(path));
+    const removeAll = (folder: string) =>
+      fs.remove(at(folder), { recursive: true });
     /** The commands it was asked to run, with `~` for its home folder. */
     const commands = Ref.get(ran).pipe(
       Effect.map((all) => all.map((command) => command.replaceAll(home, "~")))
     );
-    return { at, commands, layer, ran, read, remove, write };
+    return { at, commands, layer, ran, read, remove, removeAll, write };
   });

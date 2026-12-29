@@ -4,7 +4,7 @@ import { Effect } from "effect";
 
 import { Inventory } from "../src/cli/inventory.ts";
 import type { Item, Section } from "../src/shared/domain.ts";
-import { addPstack, makeMachine } from "./fixture.ts";
+import { addPluginFolder, makeMachine } from "./fixture.ts";
 
 const brewfile = `# Languages
 brew "python" # runs things
@@ -35,6 +35,9 @@ review = "acme/plugins"
 "tidy@acme" = "acme/plugins"
 "gone@acme" = "acme/plugins"
 
+[plugin-folders]
+"~/.local/share/t3-pstack/plugin" = "chhoumann/t3-pstack"
+
 [npm]
 wanted = "Does things"
 
@@ -54,7 +57,7 @@ type Machine = Effect.Success<ReturnType<typeof makeMachine>>;
 /** Something of every kind, in every state. */
 const fill = Effect.fnUntraced(function* (machine: Machine) {
   const lists = "~/.config/mise";
-  yield* addPstack(machine);
+  yield* addPluginFolder(machine);
   yield* machine.write(`${lists}/Brewfile`, brewfile);
   yield* machine.write(`${lists}/agents.toml`, agents);
   yield* machine.write(
@@ -237,15 +240,72 @@ describe("something that can't be read", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
-  it.effect.each(["Brewfile", "agents.toml"])("hides everything: %s", (list) =>
+  it.effect("hides everything when it is agents.toml, and names it", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
-      yield* machine.remove(`~/.config/mise/${list}`);
+      yield* machine.write("~/.config/mise/agents.toml", "= broken");
       const error = yield* Inventory.use(
         (inventory) => inventory.sections
       ).pipe(Effect.provide(machine.layer), Effect.flip);
 
-      expect(error.message).toContain(`${list}: NotFound`);
+      expect(error.message).toContain("agents.toml: Error");
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("still shows skills when a plugin's file is broken", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.write("~/.claude/plugins/installed_plugins.json", "{");
+      const { sections } = yield* Inventory.use(
+        (inventory) => inventory.overview
+      ).pipe(Effect.provide(machine.layer));
+      const errors = sections.flatMap(({ error, kind }) =>
+        error === null ? [] : [kind]
+      );
+
+      expect(errors).toStrictEqual(["skill", "plugin"]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+});
+
+describe("a machine without any lists", () => {
+  const lists = [
+    "Brewfile",
+    "agents.toml",
+    "agents/mcp.toml",
+    "config.toml",
+  ].map((name) => `~/.config/mise/${name}`);
+
+  it.effect("shows what is installed, all of it undecided", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* Effect.forEach(lists, machine.remove);
+      const { files, sections } = yield* Inventory.use(
+        (inventory) => inventory.overview
+      ).pipe(Effect.provide(machine.layer));
+
+      expect(files).toStrictEqual([]);
+      expect(sections.map(({ error }) => error)).toStrictEqual(
+        sections.map(() => null)
+      );
+      expect(
+        new Set(sections.flatMap(({ items }) => items.map((one) => one.state)))
+      ).toStrictEqual(new Set(["unlisted", "included"]));
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("gets a list with the first thing to keep", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.removeAll("~/.config/mise");
+      yield* Effect.gen(function* () {
+        const inventory = yield* Inventory;
+        yield* inventory.keep({ kind: "tool", name: "jq" });
+        yield* inventory.keep({ kind: "npm", name: "t3" });
+      }).pipe(Effect.provide(machine.layer));
+
+      expect(yield* machine.read(lists[0] ?? "")).toBe('brew "jq"\n');
+      expect(yield* machine.read(lists[1] ?? "")).toBe('[npm]\nt3 = ""\n');
     }).pipe(Effect.provide(NodeServices.layer))
   );
 });

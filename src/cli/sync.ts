@@ -1,5 +1,6 @@
 import { Clock, Context, Effect, FileSystem, Layer, Schema } from "effect";
 
+import { isThere } from "./system/files.ts";
 import { Machine } from "./system/machine.ts";
 import { Shell } from "./system/shell.ts";
 
@@ -68,6 +69,10 @@ export class Sync extends Context.Service<
         );
 
       const problems = Effect.gen(function* () {
+        // mise can also be used without its history, and then nothing syncs.
+        if (!(yield* isThere(fs, state("")))) {
+          return [];
+        }
         const now = (yield* Clock.currentTimeMillis) / 1000;
         const [isWatching, health, sync, waiting] = yield* Effect.all(
           [

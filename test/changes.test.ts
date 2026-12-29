@@ -13,7 +13,7 @@ import { Permission } from "../src/cli/mac/permission.ts";
 import { Shell } from "../src/cli/system/shell.ts";
 import { asEvents } from "../src/cli/system/tasks.ts";
 import type { ItemKey, Kind } from "../src/shared/domain.ts";
-import { addPstack, cask, makeMachine, packageCask } from "./fixture.ts";
+import { addPluginFolder, cask, makeMachine, packageCask } from "./fixture.ts";
 
 /** Uninstalls the way the page does, and answers with the error if there is one. */
 const remove = Effect.fnUntraced(function* (...items: ItemKey[]) {
@@ -153,7 +153,7 @@ describe("uninstalling", () => {
   ] as const satisfies [Kind, string][])("refuses %s %s", ([kind, name]) =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
-      yield* addPstack(machine);
+      yield* addPluginFolder(machine);
       const error = yield* remove(
         { kind: "app", name: "linear" },
         { kind, name }
@@ -169,7 +169,7 @@ describe("skills that came with something else", () => {
   it.effect("ask for no decision", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
-      yield* addPstack(machine);
+      yield* addPluginFolder(machine);
       const sections = yield* Inventory.use(
         (inventory) => inventory.sections
       ).pipe(Effect.provide(machine.layer));
@@ -402,7 +402,7 @@ describe("looking into a file or skill", () => {
   it.effect("shows tracked files and what is in a skill", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
-      yield* addPstack(machine);
+      yield* addPluginFolder(machine);
       const { file, skill } = yield* Effect.gen(function* () {
         const contents = yield* Contents;
         return {

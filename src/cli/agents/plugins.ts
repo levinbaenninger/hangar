@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, Path, Schema } from "effect";
 
+import { Lists } from "../lists/lists.ts";
 import { makeReadData } from "../system/data.ts";
 import { Machine } from "../system/machine.ts";
 import type { Unreadable } from "../system/unreadable.ts";
@@ -26,12 +27,6 @@ const Marketplaces = Schema.Record(
     }),
   })
 );
-
-/** T3 Code loads this plugin itself, so Claude doesn't list it. */
-const pstack = {
-  folder: "~/.local/share/t3-pstack/plugin",
-  repo: "chhoumann/t3-pstack",
-};
 
 /** A skill that comes and goes with its plugin. */
 export interface BundledSkill {
@@ -65,6 +60,7 @@ export class Plugins extends Context.Service<
     Plugins,
     Effect.gen(function* () {
       const path = yield* Path.Path;
+      const lists = yield* Lists;
       const machine = yield* Machine;
       const readData = yield* makeReadData;
       const { isSkill, skillsIn } = yield* makeFindSkills;
@@ -136,11 +132,13 @@ export class Plugins extends Context.Service<
               Effect.flatMap((repo) => skillsOf(folder, repo))
             )
         );
-        const ofPstack = yield* skillsOf(
-          machine.at(pstack.folder),
-          pstack.repo
+        // Another program loads these, so Claude doesn't list them.
+        const { "plugin-folders": others } = yield* lists.agents;
+        const ofOthers = yield* Effect.forEach(
+          Object.entries(others),
+          ([folder, repo]) => skillsOf(machine.at(folder), repo)
         );
-        return [...ofClaude.flat(), ...ofPstack];
+        return [...ofClaude, ...ofOthers].flat();
       });
 
       return Plugins.of({ folders, marketSource, skills });

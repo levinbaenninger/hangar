@@ -35,6 +35,7 @@ const AgentsToml = Schema.Struct({
   "codex-skills": Names,
   ignore: Names,
   npm: Names,
+  "plugin-folders": Names,
   skills: Names,
 } satisfies Record<AgentsTable, typeof Names>);
 const McpToml = Schema.Struct({ mcp_servers: McpServers });
@@ -125,11 +126,10 @@ export class Lists extends Context.Service<
 
       const text = (name: string) =>
         fs.readFileString(file(name)).pipe(
-          // Nothing is shared until the first `dot share` writes this file.
+          // Each list is optional. The first entry creates it.
           Effect.catchIf(
-            (error) =>
-              name === "shares.toml" && error.reason._tag === "NotFound",
-            () => Effect.succeed(sharesHeader)
+            (error) => error.reason._tag === "NotFound",
+            () => Effect.succeed(name === "shares.toml" ? sharesHeader : "")
           ),
           Effect.mapError(unreadable(name))
         );
@@ -183,6 +183,7 @@ export class Lists extends Context.Service<
           "codex-skills": merged(all.map((one) => one["codex-skills"])),
           ignore: merged(all.map((one) => one.ignore)),
           npm: merged(all.map((one) => one.npm)),
+          "plugin-folders": merged(all.map((one) => one["plugin-folders"])),
           skills: merged(all.map((one) => one.skills)),
         }))
       );
@@ -224,15 +225,19 @@ export class Lists extends Context.Service<
         name: string,
         change: (text: string) => Effect.Effect<string, Unreadable>
       ) =>
-        text(name).pipe(
-          Effect.flatMap(change),
-          Effect.flatMap((content) =>
-            fs
-              .writeFileString(file(name), content)
-              .pipe(Effect.mapError(unreadable(name)))
-          ),
-          oneAtATime.withPermits(1)
-        );
+        Effect.gen(function* () {
+          const before = yield* text(name);
+          const after = yield* change(before);
+          if (after !== before) {
+            const content = before === "" ? after.trimStart() : after;
+            yield* fs
+              .makeDirectory(file(""), { recursive: true })
+              .pipe(
+                Effect.andThen(fs.writeFileString(file(name), content)),
+                Effect.mapError(unreadable(name))
+              );
+          }
+        }).pipe(oneAtATime.withPermits(1));
 
       const write = Effect.fn("Lists.write")((line: ListLine) =>
         edit(line.file, (content) => {
@@ -269,13 +274,12 @@ export class Lists extends Context.Service<
         change: (text: string) => string
       ) {
         for (const name of yield* withProfiles(list)) {
-          const before = yield* text(name);
-          if (change(before) !== before) {
-            yield* edit(name, (content) => {
-              const next = change(content);
-              return parseFile(name, next, schema).pipe(Effect.as(next));
-            });
-          }
+          yield* edit(name, (content) => {
+            const next = change(content);
+            return next === content
+              ? Effect.succeed(content)
+              : parseFile(name, next, schema).pipe(Effect.as(next));
+          });
         }
       });
 

@@ -255,8 +255,6 @@ describe("installing", () => {
         "brew bundle install",
         "npx -y skills@latest",
         "claude mcp add-json",
-        "git clone --depth",
-        expect.stringMatching(/^node /u),
       ]);
       expect([...events].at(-1)).toStrictEqual({
         _tag: "Finished",
@@ -270,12 +268,32 @@ describe("syncing", () => {
   it.effect("is fine when mise watches and nothing waits", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
+      yield* machine.write("~/.local/state/mise/history/health.json", "{}");
 
       expect(
         yield* Sync.use((sync) => sync.problems).pipe(
           Effect.provide(machine.layer)
         )
       ).toStrictEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
+  it.effect("asks for nothing where mise keeps no history", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine({
+        answers: { "pgrep -f mise dot watch": undefined },
+      });
+      const problems = Sync.use((sync) => sync.problems).pipe(
+        Effect.provide(machine.layer)
+      );
+
+      expect(yield* problems).toStrictEqual([]);
+
+      yield* machine.write("~/.local/state/mise/history/health.json", "{}");
+
+      expect(yield* problems).toStrictEqual([
+        expect.stringContaining("edits are not being saved"),
+      ]);
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
