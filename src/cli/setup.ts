@@ -1,10 +1,10 @@
 import { Context, Effect, FileSystem, Layer, Option } from "effect";
 import type { Stream } from "effect";
 
-import type { TaskEvent } from "../shared/domain.ts";
+import type { Kind, TaskEvent } from "../shared/domain.ts";
 import { claudeServer, makeInstalledServers } from "./agents/servers.ts";
 import type { McpServer } from "./agents/servers.ts";
-import { Inventory } from "./inventory.ts";
+import { Kinds } from "./kinds/kinds.ts";
 import { Lists } from "./lists/lists.ts";
 import { Network } from "./network/network.ts";
 import { isThere } from "./system/files.ts";
@@ -30,7 +30,7 @@ export class Setup extends Context.Service<
     Setup,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const inventory = yield* Inventory;
+      const kinds = yield* Kinds;
       const lists = yield* Lists;
       const machine = yield* Machine;
       const network = yield* Network;
@@ -41,14 +41,12 @@ export class Setup extends Context.Service<
       const pstackInstaller = `${pstack}/tools/install.mjs`;
       const exists = (file: string) => isThere(fs, file);
 
-      const missing = (kind: Parameters<typeof inventory.find>[0]) =>
-        inventory
-          .find(kind)
-          .pipe(
-            Effect.map(({ installed, wanted }) =>
-              Object.keys(wanted).filter((name) => !(name in installed))
-            )
-          );
+      const missing = (kind: Kind) =>
+        kinds[kind].find.pipe(
+          Effect.map(({ installed, wanted }) =>
+            Object.keys(wanted).filter((name) => !(name in installed))
+          )
+        );
 
       const linkSkills = Effect.fnUntraced(function* (
         names: readonly string[]

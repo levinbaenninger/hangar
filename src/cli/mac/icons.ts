@@ -1,10 +1,10 @@
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 
-import { Inventory } from "../inventory.ts";
 import { changedAt } from "../system/files.ts";
 import { Machine } from "../system/machine.ts";
 import { Shell } from "../system/shell.ts";
 import { Unreadable } from "../system/unreadable.ts";
+import { Apps } from "./apps.ts";
 
 /** Twice the size the page shows them at. */
 const pixels = 72;
@@ -21,7 +21,7 @@ export class Icons extends Context.Service<
     Icons,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const inventory = yield* Inventory;
+      const apps = yield* Apps;
       const machine = yield* Machine;
       const path = yield* Path.Path;
       const shell = yield* Shell;
@@ -73,7 +73,7 @@ export class Icons extends Context.Service<
             )
           );
         const found = yield* Effect.forEach(
-          Object.entries(yield* inventory.appPaths),
+          Object.entries(yield* apps.paths),
           ([id, app]) =>
             convert(
               app,

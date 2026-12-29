@@ -76,6 +76,21 @@ export const parseBrewfile = (text: string): readonly BrewfileEntry[] => {
   return entries;
 };
 
+/** Name without tap -> the heading above it, for all apps or all tools. */
+export const headingsOf = (
+  entries: readonly BrewfileEntry[],
+  kind: BrewfileKind
+) =>
+  Object.fromEntries(
+    entries
+      .filter((entry) => entry.kind === kind)
+      .map(({ heading, name }) => [
+        shortName(name),
+        // `dot add` puts everything under one heading, which says nothing.
+        heading.startsWith("Added with") ? "" : heading,
+      ])
+  );
+
 /** Every line that installs this, whatever follows the name. */
 const linesOf = (text: string, kind: BrewfileKind, name: string) =>
   new Set(

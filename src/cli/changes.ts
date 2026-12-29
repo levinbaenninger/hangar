@@ -4,50 +4,16 @@ import { itemId } from "../shared/domain.ts";
 import type { Item, ItemKey, Kind } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
 import type { NotAllowed } from "../shared/rpc.ts";
+import { Homebrew } from "./homebrew/homebrew.ts";
 import { Inventory } from "./inventory.ts";
+import { Kinds } from "./kinds/kinds.ts";
 import { Lists } from "./lists/lists.ts";
+import { Apps } from "./mac/apps.ts";
 import { Permission } from "./mac/permission.ts";
-import type { Command } from "./system/shell.ts";
 import type { Run } from "./system/tasks.ts";
 import type { Unreadable } from "./system/unreadable.ts";
 
 type Failure = DotError | NotAllowed | Unreadable;
-
-/** The commands that uninstall things of one kind. */
-const uninstall = (
-  kind: Exclude<Kind, "mcp">,
-  names: readonly string[]
-): readonly Command[] => {
-  switch (kind) {
-    case "app": {
-      return names.map((name) => ["brew", "uninstall", "--cask", name]);
-    }
-    case "tool": {
-      return names.map((name) => ["brew", "uninstall", "--formula", name]);
-    }
-    case "skill": {
-      return [
-        ["npx", "-y", "skills@latest", "remove", ...names, "--global", "--yes"],
-      ];
-    }
-    case "plugin": {
-      return names.map((name) => [
-        "claude",
-        "plugin",
-        "uninstall",
-        "--scope",
-        "user",
-        name,
-      ]);
-    }
-    case "npm": {
-      return names.map((name) => ["vp", "remove", "-g", name]);
-    }
-    default: {
-      return kind satisfies never;
-    }
-  }
-};
 
 /** What Homebrew needs to hear when an app is there already. */
 const flags = {
@@ -75,7 +41,10 @@ export class Changes extends Context.Service<
   static readonly layer = Layer.effect(
     Changes,
     Effect.gen(function* () {
+      const apps = yield* Apps;
+      const homebrew = yield* Homebrew;
       const inventory = yield* Inventory;
+      const kinds = yield* Kinds;
       const lists = yield* Lists;
       const permission = yield* Permission;
 
@@ -132,28 +101,32 @@ export class Changes extends Context.Service<
         }
       });
 
-      const removals = (kind: Kind, names: readonly string[]) => {
-        if (kind === "mcp") {
-          return inventory.serverRemovals(names);
-        }
-        return Effect.succeed(names.length === 0 ? [] : uninstall(kind, names));
-      };
+      const present = Effect.fnUntraced(function* (kind: Kind) {
+        const rules = kinds[kind];
+        return new Set(
+          yield* (
+            rules.present ??
+            Effect.map(rules.find, ({ installed }) => Object.keys(installed))
+          )
+        );
+      });
 
       const removeKind = Effect.fnUntraced(function* (
         kind: Kind,
         items: readonly Item[],
         run: Run
       ) {
-        const here = yield* inventory.present(kind);
+        const here = yield* present(kind);
         const names = items
           .map(({ name }) => name)
           .filter((name) => here.has(name));
-        const commands = yield* removals(kind, names);
-        for (const command of commands) {
-          yield* run(...command);
+        if (names.length > 0) {
+          for (const command of yield* kinds[kind].uninstall(names)) {
+            yield* run(...command);
+          }
         }
         // Some commands say they worked without doing anything, so look again.
-        const left = yield* inventory.present(kind);
+        const left = yield* present(kind);
         const gone = items.filter(({ name }) => !left.has(name));
         for (const { name, state } of gone) {
           // Otherwise a line with this name is there for another machine.
@@ -170,13 +143,13 @@ export class Changes extends Context.Service<
         run: Run
       ) {
         const items = yield* known(keys);
-        const apps = items.filter(
+        const uninstalled = items.filter(
           ({ kind, remove: how }) => kind === "app" && how === "uninstall"
         );
-        if (apps.length > 0) {
-          const paths = yield* inventory.appPaths;
+        if (uninstalled.length > 0) {
+          const paths = yield* apps.paths;
           yield* permission.toChange(
-            apps.flatMap((item) => paths[itemId(item)] ?? [])
+            uninstalled.flatMap((item) => paths[itemId(item)] ?? [])
           );
         }
         const left: Item[] = [];
@@ -189,13 +162,13 @@ export class Changes extends Context.Service<
             message: `Still installed, and still on its list: ${names}.`,
           });
         }
-      }, Effect.ensuring(inventory.forget));
+      }, Effect.ensuring(homebrew.forget));
 
       const move = Effect.fn("Changes.move")(function* (
         names: readonly string[],
         run: Run
       ) {
-        const others = yield* inventory.otherApps;
+        const others = yield* apps.others;
         const casks = yield* Effect.forEach(
           names,
           Effect.fnUntraced(function* (name) {
@@ -216,14 +189,14 @@ export class Changes extends Context.Service<
         // An installer runs as root, which may change any app.
         const changed = casks.filter(({ way }) => way !== "install");
         if (changed.length > 0) {
-          const paths = yield* inventory.appPaths;
+          const paths = yield* apps.paths;
           yield* permission.toChange(
             changed.flatMap(({ app }) => paths[`other ${app}`] ?? [])
           );
         }
         for (const { name: cask, way } of casks) {
           if (yield* run("brew", "install", "--cask", ...flags[way], cask)) {
-            yield* inventory.forget;
+            yield* homebrew.forget;
             yield* (
               inventory
                 .keep({ kind: "app", name: cask })
@@ -232,7 +205,7 @@ export class Changes extends Context.Service<
             );
           }
         }
-      }, Effect.ensuring(inventory.forget));
+      }, Effect.ensuring(homebrew.forget));
 
       return Changes.of({ move, remove });
     })

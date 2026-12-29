@@ -5,6 +5,7 @@ import { TestClock } from "effect/testing";
 
 import { Inventory } from "../src/cli/inventory.ts";
 import { Lists } from "../src/cli/lists/lists.ts";
+import { Apps } from "../src/cli/mac/apps.ts";
 import { Setup } from "../src/cli/setup.ts";
 import { Sync } from "../src/cli/sync.ts";
 import type { ItemState, Kind } from "../src/shared/domain.ts";
@@ -134,9 +135,9 @@ describe("apps from elsewhere", () => {
       const machine = yield* makeMachine();
       yield* machine.write("~/Shared/Draw 2027/Draw.app/Contents/x", "");
       yield* machine.write("~/Shared/Draw 2027/Uninstall.app/Contents/x", "");
-      const others = yield* Inventory.use(
-        (inventory) => inventory.otherApps
-      ).pipe(Effect.provide(machine.layer));
+      const others = yield* Apps.use((apps) => apps.others).pipe(
+        Effect.provide(machine.layer)
+      );
       const titles = others.map(({ name }) => name);
 
       expect(titles).toContain("Draw 2027");

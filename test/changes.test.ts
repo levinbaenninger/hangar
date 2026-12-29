@@ -5,8 +5,10 @@ import { Effect, Ref, Stream } from "effect";
 import { mask } from "../src/cli/agents/secrets.ts";
 import { Changes } from "../src/cli/changes.ts";
 import { Contents } from "../src/cli/contents.ts";
-import { hurdleOf, pickCask, wayOf } from "../src/cli/homebrew/casks.ts";
+import { pickCask } from "../src/cli/homebrew/matching.ts";
+import { hurdleOf, wayOf } from "../src/cli/homebrew/takeover.ts";
 import { Inventory } from "../src/cli/inventory.ts";
+import { Apps } from "../src/cli/mac/apps.ts";
 import { Permission } from "../src/cli/mac/permission.ts";
 import { Shell } from "../src/cli/system/shell.ts";
 import { asEvents } from "../src/cli/system/tasks.ts";
@@ -212,11 +214,10 @@ describe("moving an app to Homebrew", () => {
       const machine = yield* makeMachine();
       yield* Effect.gen(function* () {
         const changes = yield* Changes;
-        const inventory = yield* Inventory;
+        const apps = yield* Apps;
         const shell = yield* Shell;
         const { cask: zoom } =
-          (yield* inventory.otherApps).find(({ name }) => name === "Zoom") ??
-          {};
+          (yield* apps.others).find(({ name }) => name === "Zoom") ?? {};
 
         expect(zoom).toMatchObject({ name: "zoom", needsTerminal: true });
 

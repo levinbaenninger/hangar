@@ -1,139 +1,36 @@
-import { isDeepStrictEqual } from "node:util";
+import { Context, Effect, FileSystem, Layer, Result } from "effect";
 
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  Result,
-  Schema,
-} from "effect";
-
+import { Kind, shortName } from "../shared/domain.ts";
 import type {
   Item,
   ItemKey,
   ItemState,
-  Kind,
-  OtherApp,
+  ListLine,
   Overview,
   Section,
   TrackedFile,
 } from "../shared/domain.ts";
-import { ListLine, shortName } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
-import {
-  claudeServer,
-  describeServer,
-  makeInstalledServers,
-} from "./agents/servers.ts";
-import type { McpServer } from "./agents/servers.ts";
-import { Skills, bundledName } from "./agents/skills.ts";
-import { Artifacts, Casks, appsOf } from "./homebrew/casks.ts";
+import type { Notes } from "./kinds/kind.ts";
+import { Kinds } from "./kinds/kinds.ts";
+import { removalOf, stateOf } from "./kinds/state.ts";
 import { listedId } from "./lists/limits.ts";
 import { Lists } from "./lists/lists.ts";
 import { agentsLine } from "./lists/toml.ts";
+import { Apps } from "./mac/apps.ts";
+import { changedAt } from "./system/files.ts";
 import { Machine } from "./system/machine.ts";
-import { Shell } from "./system/shell.ts";
-import type { Command } from "./system/shell.ts";
-import { Unreadable } from "./system/unreadable.ts";
-
-type Notes = Readonly<Record<string, string>>;
-
-/** What a kind should have and what it has: name -> note. */
-interface Found {
-  readonly wanted: Notes;
-  readonly installed: Notes;
-}
-
-const kinds: readonly Kind[] = ["app", "tool", "skill", "plugin", "mcp", "npm"];
-
-const NpmPackages = Schema.Array(
-  Schema.Struct({ name: Schema.String, version: Schema.String })
-);
-const BrewInfo = Schema.Struct({
-  casks: Schema.Array(
-    Schema.Struct({
-      artifacts: Artifacts,
-      desc: Schema.NullOr(Schema.String),
-      full_token: Schema.String,
-      homepage: Schema.NullOr(Schema.String),
-      name: Schema.Array(Schema.String),
-      token: Schema.String,
-    })
-  ),
-  formulae: Schema.Array(
-    Schema.Struct({
-      desc: Schema.NullOr(Schema.String),
-      full_name: Schema.String,
-      homepage: Schema.NullOr(Schema.String),
-    })
-  ),
-});
-
-const words = (output: string) => output.split(/\s+/u).filter(Boolean);
-const blank = (names: Iterable<string>): Notes =>
-  Object.fromEntries([...names].map((name) => [name, ""]));
-const byName = (a: string, b: string) =>
-  a.toLowerCase().localeCompare(b.toLowerCase(), "en");
-
-const serverNotes = (
-  servers: readonly (readonly [string, McpServer])[]
-): Notes =>
-  Object.fromEntries(
-    servers.map(([name, server]) => [name, describeServer(server)])
-  );
-
-const removalOf = (
-  kind: Kind,
-  state: ItemState,
-  source: string
-): Item["remove"] => {
-  if (state === "missing") {
-    return "unlist";
-  }
-  if (state === "away") {
-    return null;
-  }
-  // Without a source another app put the skill there, and would put it back.
-  const isForeign = kind === "skill" && source === "" && state !== "listed";
-  return state === "included" || isForeign ? null : "uninstall";
-};
-
-/** What each item comes with, for those that are not installed on their own. */
-interface Known extends Found {
-  readonly ignored: Notes;
-  readonly hosts: Notes;
-  /** Whether only some machines want it. */
-  readonly isLimited: boolean;
-}
-
-const stateOf = (name: string, known: Known): ItemState => {
-  if (name in known.wanted) {
-    return name in known.installed ? "listed" : "missing";
-  }
-  if (known.isLimited) {
-    return name in known.installed ? "elsewhere" : "away";
-  }
-  if (name in known.hosts) {
-    return "included";
-  }
-  return name in known.ignored ? "ignored" : "unlisted";
-};
+import { byName } from "./system/names.ts";
+import type { Unreadable } from "./system/unreadable.ts";
 
 /** What is installed, compared with what the lists say. */
 export class Inventory extends Context.Service<
   Inventory,
   {
-    readonly find: (kind: Kind) => Effect.Effect<Found, Unreadable>;
+    /** Everything by kind, without what takes a while to find out. */
     readonly sections: Effect.Effect<readonly Section[], Unreadable>;
+    /** All there is to show, with descriptions. */
     readonly overview: Effect.Effect<Overview, Unreadable>;
-    /** Where the installed apps are, by item id. */
-    readonly appPaths: Effect.Effect<
-      Readonly<Record<string, string>>,
-      Unreadable
-    >;
     /** Puts an installed item on its list and says which line that was. */
     readonly keep: (
       item: ItemKey
@@ -141,429 +38,20 @@ export class Inventory extends Context.Service<
     readonly ignore: (
       item: ItemKey
     ) => Effect.Effect<ListLine, DotError | Unreadable>;
-    readonly otherApps: Effect.Effect<readonly OtherApp[], Unreadable>;
-    /** The names of a kind that are here, also when their setup is incomplete. */
-    readonly present: (
-      kind: Kind
-    ) => Effect.Effect<ReadonlySet<string>, Unreadable>;
-    /** Takes MCP servers out of the agents that have them. */
-    readonly serverRemovals: (
-      names: readonly string[]
-    ) => Effect.Effect<readonly Command[], Unreadable>;
-    /** Asks Homebrew again next time, after something changed. */
-    readonly forget: Effect.Effect<void>;
   }
 >()("dot/cli/Inventory") {
   static readonly layer = Layer.effect(
     Inventory,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const casks = yield* Casks;
+      const apps = yield* Apps;
+      const kinds = yield* Kinds;
       const lists = yield* Lists;
-      const skills = yield* Skills;
       const machine = yield* Machine;
-      const shell = yield* Shell;
-
-      const servers = yield* makeInstalledServers;
-
-      const brewPrefix = shell.which("brew").pipe(
-        Effect.flatMap(
-          Option.match({
-            onNone: () =>
-              Effect.fail(
-                new Unreadable({ message: "Homebrew is not installed" })
-              ),
-            onSome: (brew) => Effect.succeed(path.dirname(path.dirname(brew))),
-          })
-        )
-      );
-
-      // The page asks for the overview and the icons at the same time.
-      const [brewInfo, forget] = yield* shell
-        .read("brew", "info", "--json=v2", "--installed")
-        .pipe(
-          Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(BrewInfo))),
-          Effect.catchTag("SchemaError", (error) =>
-            Effect.fail(
-              new Unreadable({ message: `brew info: ${error.message}` })
-            )
-          ),
-          Effect.cachedInvalidateWithTTL("30 seconds")
-        );
-
-      /**
-       * An app, or the app of a folder that is named after it. `Adobe
-       * Illustrator 2027/Adobe Illustrator.app` goes by the name of its folder.
-       */
-      const appIn = (
-        folder: string,
-        name: string
-      ): Effect.Effect<readonly (readonly [string, string])[]> => {
-        const inside = path.join(folder, name);
-        if (name.endsWith(".app")) {
-          return Effect.succeed([[name, inside]]);
-        }
-        return fs.readDirectory(inside).pipe(
-          Effect.orElseSucceed((): string[] => []),
-          Effect.map((names) =>
-            names
-              .filter(
-                (one) =>
-                  one.endsWith(".app") && name.startsWith(one.slice(0, -4))
-              )
-              .slice(0, 1)
-              .map((one) => [`${name}.app`, path.join(inside, one)] as const)
-          )
-        );
-      };
-
-      /** App name -> its path, wherever it is installed. */
-      const installedApps = Effect.gen(function* () {
-        const folders = machine.isMac
-          ? [machine.appFolders.own, machine.appFolders.shared]
-          : [];
-        const found = yield* Effect.forEach(folders, (folder) =>
-          fs.readDirectory(folder).pipe(
-            Effect.orElseSucceed(() => []),
-            Effect.flatMap((names) =>
-              Effect.forEach(names, (name) => appIn(folder, name), {
-                concurrency: 8,
-              })
-            ),
-            Effect.map((apps) => apps.flat())
-          )
-        );
-        return new Map(found.flat());
-      });
-
-      const app = Effect.gen(function* () {
-        if (!machine.isMac) {
-          return { installed: {}, wanted: {} };
-        }
-        const wanted = yield* shell.read(
-          "brew",
-          "bundle",
-          "list",
-          "--cask",
-          `--file=${lists.brewfile}`
-        );
-        const caskroom = path.join(yield* brewPrefix, "Caskroom");
-        const entries = yield* fs
-          .readDirectoryEntries(caskroom)
-          .pipe(Effect.orElseSucceed(() => []));
-        // A renamed cask leaves a link with its old name behind; skip those.
-        const installed = entries
-          .filter((entry) => entry.type === "Directory")
-          .map((entry) => entry.name);
-        return { installed: blank(installed), wanted: blank(words(wanted)) };
-      });
-
-      const tool = Effect.gen(function* () {
-        const [list, leaves, prefix] = yield* Effect.all(
-          [
-            shell.read(
-              "brew",
-              "bundle",
-              "list",
-              "--formula",
-              `--file=${lists.brewfile}`
-            ),
-            shell.read("brew", "leaves", "--installed-on-request"),
-            brewPrefix,
-          ],
-          { concurrency: "unbounded" }
-        );
-        const wanted = words(list);
-        // A listed tool counts as installed even when another one pulled it in.
-        // opt/ also has the aliases, such as python for python@3.15.
-        const present = new Map<string, string>();
-        for (const name of wanted) {
-          const real = yield* fs
-            .realPath(path.join(prefix, "opt", shortName(name)))
-            .pipe(Effect.option);
-          if (Option.isSome(real)) {
-            present.set(name, path.basename(path.dirname(real.value)));
-          }
-        }
-        const covered = new Set(present.values());
-        const extra = words(leaves).filter(
-          (name) => !covered.has(shortName(name))
-        );
-        return {
-          installed: blank([...extra, ...present.keys()]),
-          wanted: blank(wanted),
-        };
-      });
-
-      const skill = Effect.gen(function* () {
-        const agents = yield* lists.agents;
-        const [shared, claude, sources, bundled] = yield* Effect.all([
-          skills.shared,
-          skills.claude,
-          skills.sources,
-          skills.bundled,
-        ]);
-        const inPlugin = new Set(
-          bundled.map(({ name, repo }) => `${repo} ${name}`)
-        );
-        const linked = new Set(claude);
-        const found = [...new Set([...shared, ...claude])].filter(
-          // Listed for Claude too, so its link has to be there.
-          (name) => !(name in agents.skills) || linked.has(name)
-        );
-        const codexOnly = Object.entries(agents["codex-skills"]).map(
-          ([name, source]) =>
-            [
-              name,
-              inPlugin.has(`${source} ${name}`)
-                ? `${source}, for Codex. Claude Code has the plugin.`
-                : `${source}, Codex only`,
-            ] as const
-        );
-        return {
-          installed: Object.fromEntries(
-            found.map((name) => [name, sources[name] ?? ""])
-          ),
-          wanted: { ...agents.skills, ...Object.fromEntries(codexOnly) },
-        };
-      });
-
-      const plugin = Effect.gen(function* () {
-        const agents = yield* lists.agents;
-        return {
-          installed: blank(Object.keys(yield* skills.plugins)),
-          wanted: agents["claude-plugins"],
-        };
-      });
-
-      const mcp = Effect.gen(function* () {
-        const wanted = yield* lists.mcp;
-        const claude = yield* servers.claude;
-        const codex = yield* servers.codex;
-        const installed = Object.entries({ ...codex, ...claude }).filter(
-          ([name]) => {
-            const server = wanted[name];
-            if (!server) {
-              return true;
-            }
-            const here: Record<string, unknown> = codex[name] ?? {};
-            return (
-              isDeepStrictEqual(
-                claude[name] && claudeServer(claude[name]),
-                claudeServer(server)
-              ) &&
-              Object.entries(server).every(([field, value]) =>
-                isDeepStrictEqual(here[field], value)
-              )
-            );
-          }
-        );
-        return {
-          installed: serverNotes(installed),
-          wanted: serverNotes(Object.entries(wanted)),
-        };
-      });
-
-      const npm = Effect.gen(function* () {
-        const agents = yield* lists.agents;
-        const output = yield* shell.read("vp", "list", "-g", "--json");
-        const packages = yield* Schema.decodeEffect(
-          Schema.fromJsonString(NpmPackages)
-        )(output).pipe(
-          Effect.mapError(
-            (error) => new Unreadable({ message: `vp list: ${error.message}` })
-          )
-        );
-        return {
-          installed: Object.fromEntries(
-            packages.map((entry) => [entry.name, entry.version])
-          ),
-          wanted: agents.npm,
-        };
-      });
-
-      const looks: Record<Kind, Effect.Effect<Found, Unreadable>> = {
-        app,
-        mcp,
-        npm,
-        plugin,
-        skill,
-        tool,
-      };
-      const find = (kind: Kind) => looks[kind];
-
-      /** The line that puts an item on its list, or why there is none. */
-      const keepLine = Effect.fnUntraced(function* (kind: Kind, name: string) {
-        switch (kind) {
-          case "app": {
-            // A new machine finds a cask from a tap only by its full name.
-            const full = yield* brewInfo.pipe(
-              Effect.map(
-                (info) =>
-                  info.casks.find(({ token }) => token === name)?.full_token
-              ),
-              Effect.orElseSucceed(() => name)
-            );
-            return new ListLine({
-              file: "Brewfile",
-              line: `cask "${full ?? name}" if OS.mac?`,
-            });
-          }
-          case "tool": {
-            return new ListLine({ file: "Brewfile", line: `brew "${name}"` });
-          }
-          case "skill": {
-            const source = (yield* skills.sources)[name] ?? "";
-            return source
-              ? agentsLine("skills", name, source)
-              : "Another app installed this skill, so only that app can bring it back.";
-          }
-          case "plugin": {
-            return agentsLine(
-              "claude-plugins",
-              name,
-              yield* skills.marketSource(name)
-            );
-          }
-          case "npm": {
-            return agentsLine("npm", name, "");
-          }
-          case "mcp": {
-            return "To keep it, copy it into agents/mcp.toml.";
-          }
-          default: {
-            return kind satisfies never;
-          }
-        }
-      });
-
-      /** What the items of a kind belong with, and which app brought them. */
-      const relations = Effect.fnUntraced(function* (
-        kind: Kind,
-        installed: Notes
-      ): Effect.fn.Return<
-        { readonly hosts: Notes; readonly origins: Notes },
-        Unreadable
-      > {
-        if (kind === "app" || kind === "tool") {
-          const origins: Notes = Object.fromEntries(
-            (yield* lists.brewfileEntries)
-              .filter((entry) => entry.kind === kind)
-              .map(({ heading, name }) => [
-                shortName(name),
-                // `dot add` puts everything under one heading, which says nothing.
-                heading.startsWith("Added with") ? "" : heading,
-              ])
-          );
-          return { hosts: {}, origins };
-        }
-        if (kind !== "skill") {
-          return { hosts: {}, origins: {} };
-        }
-        const agents = yield* lists.agents;
-        const apps = new Map(
-          [...(yield* installedApps).keys()].map((name) => {
-            const title = name.replace(/\.app$/iu, "");
-            return [title.toLowerCase(), title] as const;
-          })
-        );
-        const own = yield* skills.own;
-        const hosts = Object.entries(installed).flatMap(([name, source]) => {
-          const host = own.has(name) ? "your dotfiles" : apps.get(name);
-          return source !== "" || host === undefined
-            ? []
-            : [[name, host] as const];
-        });
-        return {
-          hosts: Object.fromEntries(hosts),
-          origins: {
-            ...installed,
-            ...agents["codex-skills"],
-            ...agents.skills,
-          },
-        };
-      });
-
-      /**
-       * What Homebrew knows about these. It answers nothing at all when it does
-       * not know one of them, so that one is left out and the rest asked again.
-       */
-      const askBrew = (
-        type: "--cask" | "--formula",
-        names: readonly string[]
-      ): Effect.Effect<typeof BrewInfo.Type> =>
-        names.length === 0
-          ? Effect.succeed({ casks: [], formulae: [] })
-          : shell.read("brew", "info", "--json=v2", type, ...names).pipe(
-              Effect.flatMap(
-                Schema.decodeEffect(Schema.fromJsonString(BrewInfo))
-              ),
-              Effect.catch(({ message }) => {
-                const known = names.filter(
-                  (name) =>
-                    !new RegExp(`["']${RegExp.escape(name)}["']`, "u").test(
-                      message
-                    )
-                );
-                return askBrew(type, known.length < names.length ? known : []);
-              })
-            );
-
-      /** Names and descriptions of what only other machines have. */
-      const awayInfo = yield* lists.limits.pipe(
-        Effect.flatMap((limits) => {
-          // A tap that is not here is unknown too.
-          const names = (kind: Kind) =>
-            [...limits.values()]
-              .filter((limit) => limit.kind === kind)
-              .map(({ name }) => name)
-              .filter((name) => !name.includes("/"));
-          return Effect.all(
-            [
-              askBrew("--cask", names("app")),
-              askBrew("--formula", names("tool")),
-            ],
-            { concurrency: "unbounded" }
-          );
-        }),
-        Effect.map(([apps, tools]) => ({
-          casks: apps.casks,
-          formulae: tools.formulae,
-        })),
-        // They only miss their descriptions then.
-        Effect.orElseSucceed(() => ({ casks: [], formulae: [] })),
-        Effect.cachedWithTTL("1 hour")
-      );
-
-      /** Skills of plugins, without those that are listed on their own too. */
-      const bundledSkills = Effect.fnUntraced(function* (
-        items: readonly Item[]
-      ) {
-        const alone = new Set(
-          items.map(({ name, origin }) => `${origin} ${name}`)
-        );
-        return (yield* skills.bundled)
-          .filter(({ name, repo }) => !alone.has(`${repo} ${name}`))
-          .map((one): Item => ({
-            about: "",
-            homepage: null,
-            keep: `Comes with ${one.plugin}.`,
-            kind: "skill",
-            name: bundledName(one),
-            note: `Comes with the plugin ${one.plugin}`,
-            only: "",
-            origin: one.plugin,
-            profile: null,
-            remove: null,
-            state: "included",
-            title: one.name,
-          }))
-          .toSorted((a, b) => byName(a.title, b.title));
-      });
 
       const section = Effect.fnUntraced(function* (kind: Kind, ignored: Notes) {
-        const result = yield* Effect.result(find(kind));
+        const { find, keepLine, relate } = kinds[kind];
+        const result = yield* Effect.result(find);
         if (Result.isFailure(result)) {
           return {
             error: result.failure.message,
@@ -572,20 +60,21 @@ export class Inventory extends Context.Service<
           } satisfies Section;
         }
         const { installed, wanted } = result.success;
-        const { hosts, origins } = yield* relations(kind, installed);
+        const {
+          extras = [],
+          hosts = {},
+          origins = {},
+        } = relate ? yield* relate(installed) : {};
         const limits = yield* lists.limits;
         const here = [
           ...new Set([...Object.keys(wanted), ...Object.keys(installed)]),
         ];
         const known = new Set(here.map((name) => listedId({ kind, name })));
-        const names = [
-          ...here,
-          ...[...limits]
-            .filter(([id, limit]) => limit.kind === kind && !known.has(id))
-            .map(([, { name }]) => (kind === "app" ? shortName(name) : name)),
-        ].toSorted(byName);
+        const away = [...limits]
+          .filter(([id, limit]) => limit.kind === kind && !known.has(id))
+          .map(([, { name }]) => (kind === "app" ? shortName(name) : name));
         const items = yield* Effect.forEach(
-          names,
+          [...here, ...away].toSorted(byName),
           Effect.fnUntraced(function* (name) {
             const limit = limits.get(listedId({ kind, name }));
             const state = stateOf(name, {
@@ -603,7 +92,7 @@ export class Inventory extends Context.Service<
             return {
               about: "",
               homepage: null,
-              keep: yield* keepLine(kind, name),
+              keep: yield* keepLine(name),
               kind,
               name,
               note: notes[state] ?? ((wanted[name] ?? "") || source),
@@ -616,183 +105,86 @@ export class Inventory extends Context.Service<
             } satisfies Item;
           })
         );
-        const isSkill = kind === "skill";
         return {
           error: null,
-          items: isSkill ? [...items, ...(yield* bundledSkills(items))] : items,
+          items: [...items, ...extras],
           kind,
         } satisfies Section;
       });
 
-      const sections = Effect.gen(function* () {
-        const { ignore: ignored } = yield* lists.agents;
-        return yield* Effect.forEach(kinds, (kind) => section(kind, ignored), {
-          concurrency: "unbounded",
-        });
-      });
-
-      /** Apps Homebrew did not install: App Store, Apple, or downloaded by hand. */
-      const appsBesideBrew = Effect.fnUntraced(function* (
-        info: typeof BrewInfo.Type
+      /** The same with descriptions, which are looked up at the same time. */
+      const describedSection = Effect.fnUntraced(function* (
+        kind: Kind,
+        ignored: Notes
       ) {
-        const known = new Set([
-          "Safari.app",
-          ...info.casks.flatMap((cask) => appsOf(cask.artifacts)),
-        ]);
-        const others = [...(yield* installedApps)].filter(
-          ([name]) => !known.has(name)
+        const [found, describe] = yield* Effect.all(
+          [
+            section(kind, ignored),
+            kinds[kind].describe ?? Effect.succeed(null),
+          ],
+          { concurrency: "unbounded" }
         );
-        return new Map(others.toSorted(([a], [b]) => byName(a, b)));
+        return {
+          ...found,
+          items: describe
+            ? yield* Effect.forEach(found.items, describe)
+            : found.items,
+        } satisfies Section;
       });
 
-      /** The same apps with what Homebrew knows about them, and their paths. */
-      const matched = Effect.gen(function* () {
-        const info = yield* brewInfo;
-        const apps = yield* appsBesideBrew(info);
-        const present = new Set(info.casks.map(({ token }) => token));
-        const described = yield* casks.describe(apps, present);
-        return described.map((other) => ({
-          // Homebrew does not say which apps the installer of a cask left here.
-          isOwned: other.cask !== null && present.has(other.cask.name),
-          other,
-          path: apps.get(`${other.name}.app`) ?? "",
-        }));
-      });
-
-      const otherApps = matched.pipe(
-        Effect.map((all) =>
-          all.filter(({ isOwned }) => !isOwned).map(({ other }) => other)
-        )
-      );
-
-      const appPaths = Effect.gen(function* () {
-        const info = yield* brewInfo;
-        const apps = yield* installedApps;
-        const byCask = info.casks.flatMap((cask) =>
-          appsOf(cask.artifacts)
-            .slice(0, 1)
-            .map((name) => [`app ${cask.token}`, apps.get(name)] as const)
-        );
-        const others = (yield* matched).map(
-          ({ isOwned, other: { cask, name }, path: where }) =>
-            [
-              isOwned && cask ? `app ${cask.name}` : `other ${name}`,
-              where,
-            ] as const
-        );
-        return Object.fromEntries(
-          [...byCask, ...others].flatMap(([id, where]) =>
-            where === undefined ? [] : [[id, where] as const]
+      const everyKind = (
+        look: (kind: Kind, ignored: Notes) => Effect.Effect<Section, Unreadable>
+      ) =>
+        lists.agents.pipe(
+          Effect.flatMap(({ ignore }) =>
+            Effect.forEach(Kind.literals, (kind) => look(kind, ignore), {
+              concurrency: "unbounded",
+            })
           )
         );
-      });
+      const sections = everyKind(section);
 
-      const trackedFiles = Effect.gen(function* () {
-        return yield* Effect.forEach(
-          yield* lists.trackedFiles,
-          Effect.fnUntraced(function* ({ only, origin, path: name }) {
+      const files = lists.trackedFiles.pipe(
+        Effect.flatMap(
+          Effect.forEach(({ only, origin, path }) => {
             const absent: TrackedFile = {
               changedAt: null,
               only,
               origin,
-              path: name,
+              path,
               type: "absent",
             };
             // A file of that name here has nothing to do with the tracked one.
             if (only !== "") {
-              return absent;
+              return Effect.succeed(absent);
             }
-            return yield* fs.stat(machine.at(name)).pipe(
-              Effect.map((info): TrackedFile => {
-                const changedAt = Option.getOrNull(
-                  Option.map(info.mtime, (at) => at.getTime())
-                );
-                return info.type === "File"
-                  ? { changedAt, only, origin, path: name, type: "file" }
-                  : { ...absent, type: "folder" };
-              }),
+            return fs.stat(machine.at(path)).pipe(
+              Effect.map((info): TrackedFile =>
+                info.type === "File"
+                  ? { ...absent, changedAt: changedAt(info), type: "file" }
+                  : { ...absent, type: "folder" }
+              ),
               Effect.orElseSucceed(() => absent)
             );
           })
-        );
-      });
+        )
+      );
 
       const overview = Effect.gen(function* () {
-        const [found, info, files, others, bundled, away] = yield* Effect.all(
+        const [described, tracked, others] = yield* Effect.all(
           [
-            sections,
-            brewInfo.pipe(
-              Effect.orElseSucceed(() => ({ casks: [], formulae: [] }))
-            ),
-            trackedFiles,
-            otherApps.pipe(Effect.orElseSucceed(() => [])),
-            skills.bundled,
-            awayInfo,
+            everyKind(describedSection),
+            files,
+            apps.others.pipe(Effect.orElseSucceed(() => [])),
           ],
           { concurrency: "unbounded" }
         );
-        const places = new Map(
-          bundled.map((one) => [bundledName(one), [one.folder]])
-        );
-        const facts = new Map<
-          string,
-          {
-            readonly desc: string | null;
-            readonly homepage: string | null;
-            readonly name?: readonly string[];
-          }
-        >([
-          ...away.casks.map((cask) => [`app ${cask.token}`, cask] as const),
-          ...away.formulae.map(
-            (formula) => [`tool ${formula.full_name}`, formula] as const
-          ),
-          ...info.casks.map((cask) => [`app ${cask.token}`, cask] as const),
-          ...info.formulae.map(
-            (formula) => [`tool ${formula.full_name}`, formula] as const
-          ),
-        ]);
-        const apps = yield* installedApps;
-        /** Apps that were deleted by hand, so only Homebrew still lists them. */
-        const gone = new Set(
-          info.casks
-            .filter((cask) => {
-              const names = appsOf(cask.artifacts);
-              return names.length > 0 && !names.some((name) => apps.has(name));
-            })
-            .map((cask) => cask.token)
-        );
         const here = yield* lists.profiles;
-        const used = yield* lists.limits.pipe(
-          Effect.map((all) =>
-            [...all.values()].flatMap(({ profile }) => profile ?? [])
-          ),
-          Effect.orElseSucceed((): string[] => [])
-        );
-        const described = yield* Effect.forEach(found, (one) =>
-          Effect.forEach(one.items, (item) => {
-            if (item.kind === "skill") {
-              return skills
-                .describe(places.get(item.name) ?? skills.folders(item.name))
-                .pipe(Effect.map((about): Item => ({ ...item, about })));
-            }
-            const fact = facts.get(`${item.kind} ${item.name}`);
-            const isGone = item.kind === "app" && gone.has(item.name);
-            return Effect.succeed<Item>({
-              ...item,
-              about: isGone
-                ? "Deleted, but still in Homebrew"
-                : (fact?.desc ?? ""),
-              homepage: fact?.homepage ?? null,
-              keep:
-                isGone && item.state === "unlisted"
-                  ? "The app is gone. Uninstall makes Homebrew forget it."
-                  : item.keep,
-              title: fact?.name?.[0] ?? item.name,
-            });
-          }).pipe(Effect.map((items): Section => ({ ...one, items })))
+        const used = [...(yield* lists.limits).values()].flatMap(
+          ({ profile }) => profile ?? []
         );
         return {
-          files,
+          files: tracked,
           host: machine.host,
           otherApps: others,
           profiles: {
@@ -805,17 +197,16 @@ export class Inventory extends Context.Service<
 
       /** Only what is installed and undecided can be put on a list. */
       const undecided = Effect.fnUntraced(function* (target: ItemKey) {
+        const { kind, name } = target;
         const { ignore: ignored } = yield* lists.agents;
-        const { installed, wanted } = yield* find(target.kind);
-        const { name } = target;
+        const { installed, wanted } = yield* kinds[kind].find;
         if (!(name in installed) || name in wanted || name in ignored) {
           return yield* new DotError({
             message: `${name} is no longer waiting for a decision.`,
           });
         }
-        const profile =
-          (yield* lists.limits).get(listedId(target))?.profile ?? null;
-        if (profile !== null) {
+        const profile = (yield* lists.limits).get(listedId(target))?.profile;
+        if (typeof profile === "string") {
           return yield* new DotError({
             message: `${name} is on the list for ${profile} already.`,
           });
@@ -824,7 +215,7 @@ export class Inventory extends Context.Service<
 
       const keep = Effect.fn("Inventory.keep")(function* (target: ItemKey) {
         yield* undecided(target);
-        const line = yield* keepLine(target.kind, target.name);
+        const line = yield* kinds[target.kind].keepLine(target.name);
         if (typeof line === "string") {
           return yield* new DotError({ message: `${target.name}: ${line}` });
         }
@@ -839,47 +230,7 @@ export class Inventory extends Context.Service<
         return line;
       });
 
-      /** Everything of a kind that is here in any form, also half installed. */
-      const present = Effect.fnUntraced(function* (kind: Kind) {
-        if (kind === "skill") {
-          return new Set([
-            ...(yield* skills.shared),
-            ...(yield* skills.claude),
-          ]);
-        }
-        if (kind === "mcp") {
-          const claude = yield* servers.claude;
-          const codex = yield* servers.codex;
-          return new Set([...Object.keys(claude), ...Object.keys(codex)]);
-        }
-        return new Set(Object.keys((yield* find(kind)).installed));
-      });
-
-      const serverRemovals = Effect.fnUntraced(function* (
-        names: readonly string[]
-      ) {
-        const claude = yield* servers.claude;
-        const codex = yield* servers.codex;
-        return names.flatMap((name): readonly Command[] => [
-          ...(name in claude
-            ? [["claude", "mcp", "remove", "--scope", "user", name] as const]
-            : []),
-          ...(name in codex ? [["codex", "mcp", "remove", name] as const] : []),
-        ]);
-      });
-
-      return Inventory.of({
-        appPaths,
-        find,
-        forget,
-        ignore,
-        keep,
-        otherApps,
-        overview,
-        present,
-        sections,
-        serverRemovals,
-      });
+      return Inventory.of({ ignore, keep, overview, sections });
     })
   );
 }

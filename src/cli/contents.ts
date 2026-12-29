@@ -3,7 +3,8 @@ import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import type { Contents as FileContents, Readable } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
 import { makeDefinitions } from "./agents/definitions.ts";
-import { Skills, bundledName } from "./agents/skills.ts";
+import { Plugins, bundledName } from "./agents/plugins.ts";
+import { Skills } from "./agents/skills.ts";
 import { Lists } from "./lists/lists.ts";
 import { isThere } from "./system/files.ts";
 import { Machine } from "./system/machine.ts";
@@ -31,6 +32,7 @@ export class Contents extends Context.Service<
       const path = yield* Path.Path;
       const lists = yield* Lists;
       const machine = yield* Machine;
+      const plugins = yield* Plugins;
       const skills = yield* Skills;
       const definitionsOf = yield* makeDefinitions;
 
@@ -49,11 +51,11 @@ export class Contents extends Context.Service<
               : [];
           }
           case "plugin": {
-            const folder = (yield* skills.plugins)[name];
+            const folder = (yield* plugins.folders)[name];
             return folder === undefined ? [] : [folder];
           }
           case "skill": {
-            const bundled = (yield* skills.bundled).find(
+            const bundled = (yield* plugins.skills).find(
               (skill) => bundledName(skill) === name
             );
             if (bundled) {
