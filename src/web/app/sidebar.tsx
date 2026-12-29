@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-solid";
 import { useLinkState } from "@solidjs/router";
 import { For, Show, createMemo } from "solid-js";
 
-import { daysUntil } from "../../shared/domain.ts";
 import { Icon, Logo } from "../components/icons.tsx";
 import {
   Sidebar,
@@ -19,6 +18,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "../components/ui/sidebar.tsx";
+import { expiresSoon } from "../machines/peers.ts";
 import { connectionAtom } from "../state/connection.ts";
 import { isAway } from "../state/entries.ts";
 import { networkAtom } from "../state/network.ts";
@@ -121,9 +121,7 @@ export const AppSidebar = () => {
   const others = useAtomValue(() => pageEntriesAtom("other"));
   const expiring = createMemo(() => {
     const machines = latest(network())?.machines ?? [];
-    return machines.filter(
-      ({ keyExpiry }) => daysUntil(keyExpiry, Date.now()) <= 30
-    ).length;
+    return machines.filter((peer) => expiresSoon(peer, Date.now())).length;
   });
   return (
     <Sidebar collapsible="icon">

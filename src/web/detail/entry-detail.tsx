@@ -20,7 +20,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "../components/ui/sheet.tsx";
-import { ItemProfile } from "../machines/profiles.tsx";
 import { usePanel } from "../state/address.ts";
 import { canKeep } from "../state/choices.ts";
 import { useDecide } from "../state/decide.ts";
@@ -35,6 +34,7 @@ import {
 } from "../tasks/plans.ts";
 import { useStart } from "../tasks/start.ts";
 import { ContentsPart } from "./contents.tsx";
+import { ItemProfile } from "./item-profile.tsx";
 
 interface Fact {
   readonly label: string;
