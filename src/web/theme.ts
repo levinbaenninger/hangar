@@ -32,12 +32,10 @@ export const setTheme = (next: Theme) => {
 
 /** Before the first paint, so a dark page never flashes white. */
 export const startTheme = () => {
-  let current: Theme = stored ?? "system";
-  paint(current);
+  paint(stored ?? "system");
   systemDark.addEventListener("change", () => {
-    current = theme();
     setSystemDark(systemDark.matches);
-    paint(current);
+    paint(theme());
   });
 };
 

@@ -5,7 +5,7 @@ import { Skeleton } from "./components/ui/skeleton.tsx";
 import { toLines } from "./highlight.ts";
 import { usePanel } from "./panel.ts";
 import { useSettled } from "./settled.ts";
-import { contentsAtom, contentsId } from "./state.ts";
+import { DotClient } from "./state.ts";
 import { CopyButton } from "./tips.tsx";
 
 const FilePicker = (props: {
@@ -33,7 +33,11 @@ const FilePicker = (props: {
 const Text = (props: { readonly target: Omit<Readable, "path"> }) => {
   const panel = usePanel();
   const contents = useSettled(() =>
-    contentsAtom(contentsId(props.target.type, props.target.name, panel.file()))
+    DotClient.query("Read", {
+      name: props.target.name,
+      path: panel.file(),
+      type: props.target.type,
+    })
   );
   const lines = createMemo(() => {
     const { location, text } = contents();

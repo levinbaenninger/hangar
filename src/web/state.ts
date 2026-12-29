@@ -342,22 +342,6 @@ export const planAtom = Atom.make<Plan | undefined>(undefined).pipe(
   Atom.keepAlive
 );
 
-/** What a skill, a plugin or a file has inside. */
-export const contentsAtom = Atom.family((id: string) => {
-  const [type = "", name = "", path = ""] = id.split("\n");
-  return DotClient.query("Read", {
-    name,
-    path,
-    type:
-      type === "file" || type === "plugin" || type === "mcp" ? type : "skill",
-  });
-});
-export const contentsId = (
-  type: "file" | "mcp" | "plugin" | "skill",
-  name: string,
-  path: string
-) => [type, name, path].join("\n");
-
 const isType = <T extends Entry["type"]>(
   entry: Entry,
   type: T
