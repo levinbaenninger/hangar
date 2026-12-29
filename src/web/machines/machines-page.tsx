@@ -1,9 +1,8 @@
 import { For, Show, createMemo } from "solid-js";
 
-import { daysUntil } from "../shared/domain.ts";
-import type { LocalPort, Peer, Share } from "../shared/domain.ts";
-import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert.tsx";
-import { Button } from "./components/ui/button.tsx";
+import { daysUntil } from "../../shared/domain.ts";
+import type { LocalPort, Peer, Share } from "../../shared/domain.ts";
+import { Command, CopyButton, Help } from "../components/icon-button.tsx";
 import {
   ActionRow,
   PageLayout,
@@ -11,12 +10,17 @@ import {
   Rows,
   Section,
   useFilter,
-} from "./list.tsx";
+} from "../components/page-layout.tsx";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "../components/ui/alert.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { useSettled } from "../state/settled.ts";
+import { useSharing } from "../state/sharing.ts";
+import { networkAtom } from "../state/state.ts";
 import { MachineProfiles } from "./profiles.tsx";
-import { useSettled } from "./settled.ts";
-import { useSharing } from "./sharing.ts";
-import { networkAtom } from "./state.ts";
-import { Command, CopyButton, Help } from "./tips.tsx";
 
 const date = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",

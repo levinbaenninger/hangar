@@ -1,19 +1,24 @@
 import { useAtomValue } from "@effect/atom-solid";
 import { For, Show, createMemo } from "solid-js";
 
-import { toBlocks } from "../shared/browse.ts";
-import type { Block, Row as Searchable } from "../shared/browse.ts";
-import type { ItemState, TrackedFile } from "../shared/domain.ts";
-import { isForOthers, profileTitle } from "../shared/domain.ts";
-import { firstSentence } from "../shared/groups.ts";
-import { Badge } from "./components/ui/badge.tsx";
-import { Button } from "./components/ui/button.tsx";
-import { Item, ItemContent } from "./components/ui/item.tsx";
-import { EntryIcon } from "./entry-icon.tsx";
-import { PageLayout, Rows, Section, useFilter } from "./list.tsx";
-import type { Chip } from "./list.tsx";
-import { usePanel } from "./panel.ts";
-import { movePlan, removePlan, useStart } from "./plans.ts";
+import { toBlocks } from "../../shared/browse.ts";
+import type { Block, Row as Searchable } from "../../shared/browse.ts";
+import type { ItemState, TrackedFile } from "../../shared/domain.ts";
+import { isForOthers, profileTitle } from "../../shared/domain.ts";
+import { firstSentence } from "../../shared/groups.ts";
+import { EntryIcon } from "../components/entry-icon.tsx";
+import { IconButton } from "../components/icon-button.tsx";
+import {
+  PageLayout,
+  Rows,
+  Section,
+  useFilter,
+} from "../components/page-layout.tsx";
+import type { Chip } from "../components/page-layout.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Item, ItemContent } from "../components/ui/item.tsx";
+import { usePanel } from "../state/panel.ts";
 import {
   entryName,
   ifType,
@@ -21,9 +26,9 @@ import {
   pageEntriesAtom,
   pageOf,
   pageTitles,
-} from "./state.ts";
-import type { Entry, Page } from "./state.ts";
-import { IconButton } from "./tips.tsx";
+} from "../state/state.ts";
+import type { Entry, Page } from "../state/state.ts";
+import { movePlan, removePlan, useStart } from "../tasks/plans.ts";
 
 const marks: Partial<Record<ItemState, string>> = {
   ignored: "Ignored",

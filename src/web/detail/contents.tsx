@@ -1,12 +1,12 @@
 import { For, Loading, Show, createMemo } from "solid-js";
 
-import type { Readable } from "../shared/domain.ts";
-import { Skeleton } from "./components/ui/skeleton.tsx";
+import type { Readable } from "../../shared/domain.ts";
+import { CopyButton } from "../components/icon-button.tsx";
+import { Skeleton } from "../components/ui/skeleton.tsx";
+import { usePanel } from "../state/panel.ts";
+import { useSettled } from "../state/settled.ts";
+import { DotClient } from "../state/state.ts";
 import { toLines } from "./highlight.ts";
-import { usePanel } from "./panel.ts";
-import { useSettled } from "./settled.ts";
-import { DotClient } from "./state.ts";
-import { CopyButton } from "./tips.tsx";
 
 const FilePicker = (props: {
   readonly files: readonly string[];

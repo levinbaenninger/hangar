@@ -1,9 +1,9 @@
 import { useAtomValue } from "@effect/atom-solid";
 import { Show } from "solid-js";
 
+import { iconsAtom } from "../state/state.ts";
+import type { Page } from "../state/state.ts";
 import { Icon } from "./icons.tsx";
-import { iconsAtom } from "./state.ts";
-import type { Page } from "./state.ts";
 
 /** The picture of an app, or the symbol of its kind. */
 export const EntryIcon = (props: {

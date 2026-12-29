@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-solid";
 import { createSignal } from "solid-js";
 
-import { toast } from "./components/ui/toast.tsx";
+import { toast } from "../components/ui/toast.tsx";
 import { why } from "./decide.ts";
 import { networkKeys, shareAtom, stopSharingAtom } from "./state.ts";
 

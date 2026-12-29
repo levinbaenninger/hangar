@@ -1,7 +1,7 @@
 import type { ComponentProps } from "@solidjs/web";
 import { For } from "solid-js";
 
-import type { Page } from "./state.ts";
+import type { Page } from "../state/state.ts";
 
 type Glyph =
   | "check"

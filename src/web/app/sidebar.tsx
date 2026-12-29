@@ -4,7 +4,8 @@ import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { For, Show, createMemo } from "solid-js";
 
-import { daysUntil } from "../shared/domain.ts";
+import { daysUntil } from "../../shared/domain.ts";
+import { Icon, Logo } from "../components/icons.tsx";
 import {
   Sidebar,
   SidebarContent,
@@ -19,8 +20,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
   useSidebar,
-} from "./components/ui/sidebar.tsx";
-import { Icon, Logo } from "./icons.tsx";
+} from "../components/ui/sidebar.tsx";
 import {
   connectionAtom,
   groupsAtom,
@@ -31,8 +31,8 @@ import {
   pageEntriesAtom,
   pagePaths,
   pageTitles,
-} from "./state.ts";
-import type { Page } from "./state.ts";
+} from "../state/state.ts";
+import type { Page } from "../state/state.ts";
 
 /** A second way to a page, which the navigation marks already. */
 const quietLink =

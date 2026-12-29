@@ -1,8 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-solid";
 
-import { itemId } from "../shared/domain.ts";
-import type { Item, ItemState, ListLine } from "../shared/domain.ts";
-import { toast } from "./components/ui/toast.tsx";
+import { itemId } from "../../shared/domain.ts";
+import type { Item, ItemState, ListLine } from "../../shared/domain.ts";
+import { toast } from "../components/ui/toast.tsx";
 import {
   decisionsAtom,
   ignoreAtom,

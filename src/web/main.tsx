@@ -1,8 +1,8 @@
 import { render } from "@solidjs/web";
 
 import "./app.css";
-import { App } from "./app.tsx";
-import { startTheme } from "./theme.ts";
+import { App } from "./app/app.tsx";
+import { startTheme } from "./app/theme.ts";
 
 startTheme();
 

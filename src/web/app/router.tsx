@@ -1,11 +1,11 @@
 import { createRouter } from "@solidjs/router";
 
-import { ListPage } from "./entry-list.tsx";
-import { MachinesPage } from "./machines.tsx";
-import { NotFoundPage } from "./page.tsx";
-import { pagePaths } from "./state.ts";
-import type { Page } from "./state.ts";
-import { TodayPage } from "./today.tsx";
+import { ListPage } from "../list/list-page.tsx";
+import { MachinesPage } from "../machines/machines-page.tsx";
+import { pagePaths } from "../state/state.ts";
+import type { Page } from "../state/state.ts";
+import { TodayPage } from "../today/today-page.tsx";
+import { NotFoundPage } from "./not-found-page.tsx";
 
 declare module "@solidjs/router" {
   interface RouteInfo {

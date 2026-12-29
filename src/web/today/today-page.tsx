@@ -3,19 +3,10 @@ import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { For, Show, createMemo, createSignal } from "solid-js";
 
-import { daysUntil, itemId, kindTitles } from "../shared/domain.ts";
-import type { Group } from "../shared/groups.ts";
-import { Button, buttonVariants } from "./components/ui/button.tsx";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "./components/ui/empty.tsx";
-import { Kbd } from "./components/ui/kbd.tsx";
-import { canKeep, useDecide } from "./decide.ts";
-import type { Choice } from "./decide.ts";
-import { EntryIcon } from "./entry-icon.tsx";
+import { daysUntil, itemId, kindTitles } from "../../shared/domain.ts";
+import type { Group } from "../../shared/groups.ts";
+import { EntryIcon } from "../components/entry-icon.tsx";
+import { Help, IconButton } from "../components/icon-button.tsx";
 import {
   ActionRow,
   PageLayout,
@@ -23,9 +14,18 @@ import {
   Rows,
   Section,
   useFilter,
-} from "./list.tsx";
-import { usePanel } from "./panel.ts";
-import { installPlan, removePlan, useStart } from "./plans.ts";
+} from "../components/page-layout.tsx";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "../components/ui/empty.tsx";
+import { Kbd } from "../components/ui/kbd.tsx";
+import { canKeep, useDecide } from "../state/decide.ts";
+import type { Choice } from "../state/decide.ts";
+import { usePanel } from "../state/panel.ts";
 import {
   connectionAtom,
   groupsAtom,
@@ -33,9 +33,9 @@ import {
   networkAtom,
   overviewAtom,
   pagePaths,
-} from "./state.ts";
-import type { Page } from "./state.ts";
-import { Help, IconButton } from "./tips.tsx";
+} from "../state/state.ts";
+import type { Page } from "../state/state.ts";
+import { installPlan, removePlan, useStart } from "../tasks/plans.ts";
 
 /** Something that breaks, or soon will, unless the user does something. */
 interface Concern {

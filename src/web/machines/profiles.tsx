@@ -1,17 +1,17 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-solid";
 import { For, createSignal } from "solid-js";
 
-import { profileTitle } from "../shared/domain.ts";
-import type { Item } from "../shared/domain.ts";
-import { Button } from "./components/ui/button.tsx";
-import { toast } from "./components/ui/toast.tsx";
-import { why } from "./decide.ts";
+import { profileTitle } from "../../shared/domain.ts";
+import type { Item } from "../../shared/domain.ts";
+import { Button } from "../components/ui/button.tsx";
+import { toast } from "../components/ui/toast.tsx";
+import { why } from "../state/decide.ts";
 import {
   assignAtom,
   overviewKeys,
   profilesAtom,
   useProfilesAtom,
-} from "./state.ts";
+} from "../state/state.ts";
 
 const reload = { reactivityKeys: overviewKeys };
 

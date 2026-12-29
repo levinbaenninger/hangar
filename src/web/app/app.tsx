@@ -2,29 +2,33 @@ import { useAtomValue } from "@effect/atom-solid";
 import type { JSX } from "@solidjs/web";
 import { Errored, For, Loading, Show, createSignal } from "solid-js";
 
-import { AppSidebar } from "./app-sidebar.tsx";
-import { Alert, AlertDescription, AlertTitle } from "./components/ui/alert.tsx";
-import { Button } from "./components/ui/button.tsx";
+import { Command } from "../components/icon-button.tsx";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "../components/ui/alert.tsx";
+import { Button } from "../components/ui/button.tsx";
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "./components/ui/empty.tsx";
-import { SidebarInset, SidebarProvider } from "./components/ui/sidebar.tsx";
-import { Skeleton } from "./components/ui/skeleton.tsx";
-import { Toaster } from "./components/ui/toast.tsx";
-import { why } from "./decide.ts";
-import { EntryDetail } from "./entry-detail.tsx";
-import { Palette } from "./palette.tsx";
-import { useRefresh } from "./refresh.ts";
+} from "../components/ui/empty.tsx";
+import { SidebarInset, SidebarProvider } from "../components/ui/sidebar.tsx";
+import { Skeleton } from "../components/ui/skeleton.tsx";
+import { Toaster } from "../components/ui/toast.tsx";
+import { EntryDetail } from "../detail/entry-detail.tsx";
+import { Palette } from "../palette/palette.tsx";
+import { why } from "../state/decide.ts";
+import { useRefresh } from "../state/refresh.ts";
+import { useSettled } from "../state/settled.ts";
+import { connectionAtom, overviewAtom } from "../state/state.ts";
+import { TaskDialog } from "../tasks/task-dialog.tsx";
 import { Router } from "./router.tsx";
 import { readSetting, writeSetting } from "./settings.ts";
-import { useSettled } from "./settled.ts";
-import { connectionAtom, overviewAtom } from "./state.ts";
-import { TaskDialog } from "./task-dialog.tsx";
-import { Command } from "./tips.tsx";
+import { AppSidebar } from "./sidebar.tsx";
 import { TopBar } from "./top-bar.tsx";
 
 const Skeletons = () => (

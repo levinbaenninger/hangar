@@ -5,7 +5,9 @@ import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 
-import { singular } from "../shared/groups.ts";
+import { singular } from "../../shared/groups.ts";
+import { isDark, setTheme, theme } from "../app/theme.ts";
+import { Icon } from "../components/icons.tsx";
 import {
   Command,
   CommandDialog,
@@ -15,12 +17,10 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "./components/ui/command.tsx";
-import { Icon } from "./icons.tsx";
-import { usePanel } from "./panel.ts";
-import { installPlan, useStart } from "./plans.ts";
-import { useRefresh } from "./refresh.ts";
-import { useSharing } from "./sharing.ts";
+} from "../components/ui/command.tsx";
+import { usePanel } from "../state/panel.ts";
+import { useRefresh } from "../state/refresh.ts";
+import { useSharing } from "../state/sharing.ts";
 import {
   entriesAtom,
   entryName,
@@ -31,9 +31,9 @@ import {
   pageTitles,
   pages,
   paletteOpenAtom,
-} from "./state.ts";
-import type { Entry } from "./state.ts";
-import { isDark, setTheme, theme } from "./theme.ts";
+} from "../state/state.ts";
+import type { Entry } from "../state/state.ts";
+import { installPlan, useStart } from "../tasks/plans.ts";
 
 interface Action {
   readonly id: string;

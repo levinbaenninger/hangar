@@ -3,7 +3,7 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "./components/ui/empty.tsx";
+} from "../components/ui/empty.tsx";
 
 export const NotFoundPage = () => (
   <Empty>

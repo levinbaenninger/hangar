@@ -3,8 +3,9 @@ import { Cause, Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { For, Show, createEffect, createMemo } from "solid-js";
 
-import { NotAllowed } from "../shared/rpc.ts";
-import { Button } from "./components/ui/button.tsx";
+import { NotAllowed } from "../../shared/rpc.ts";
+import { Command } from "../components/icon-button.tsx";
+import { Button } from "../components/ui/button.tsx";
 import {
   Dialog,
   DialogContent,
@@ -12,14 +13,18 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "./components/ui/dialog.tsx";
-import { Spinner } from "./components/ui/spinner.tsx";
-import { toast } from "./components/ui/toast.tsx";
-import { why as messageOf } from "./decide.ts";
-import { usePanel } from "./panel.ts";
-import { emptyLog, openPermissionsAtom, planAtom, taskAtom } from "./state.ts";
-import type { LogLine, Plan } from "./state.ts";
-import { Command } from "./tips.tsx";
+} from "../components/ui/dialog.tsx";
+import { Spinner } from "../components/ui/spinner.tsx";
+import { toast } from "../components/ui/toast.tsx";
+import { why as messageOf } from "../state/decide.ts";
+import { usePanel } from "../state/panel.ts";
+import {
+  emptyLog,
+  openPermissionsAtom,
+  planAtom,
+  taskAtom,
+} from "../state/state.ts";
+import type { LogLine, Plan } from "../state/state.ts";
 
 const lineClass: Record<LogLine["type"], string> = {
   command: "mt-3 font-medium text-foreground first:mt-0",

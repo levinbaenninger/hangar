@@ -2,16 +2,16 @@ import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { For, Show, createSignal, onSettled } from "solid-js";
 
-import { matches } from "../shared/browse.ts";
-import { Button } from "./components/ui/button.tsx";
+import { matches } from "../../shared/browse.ts";
+import { Icon } from "./icons.tsx";
+import { Button } from "./ui/button.tsx";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "./components/ui/input-group.tsx";
-import { Item, ItemActions, ItemContent } from "./components/ui/item.tsx";
-import { Kbd } from "./components/ui/kbd.tsx";
-import { Icon } from "./icons.tsx";
+} from "./ui/input-group.tsx";
+import { Item, ItemActions, ItemContent } from "./ui/item.tsx";
+import { Kbd } from "./ui/kbd.tsx";
 
 const text = (value: string | readonly string[] | undefined) =>
   typeof value === "string" ? value : "";

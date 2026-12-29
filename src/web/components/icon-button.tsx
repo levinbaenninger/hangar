@@ -1,13 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal } from "solid-js";
 
-import { Button } from "./components/ui/button.tsx";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "./components/ui/tooltip.tsx";
 import { Icon } from "./icons.tsx";
+import { Button } from "./ui/button.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.tsx";
 
 /** A button that is only a picture, and says its name when asked. */
 export const IconButton = (props: {

@@ -3,21 +3,21 @@ import { Title } from "@solidjs/meta";
 import { useRouteMatches } from "@solidjs/router";
 import { Show, createMemo } from "solid-js";
 
+import { IconButton } from "../components/icon-button.tsx";
+import { Icon } from "../components/icons.tsx";
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "./components/ui/breadcrumb.tsx";
-import { Button } from "./components/ui/button.tsx";
-import { Kbd } from "./components/ui/kbd.tsx";
-import { SidebarTrigger } from "./components/ui/sidebar.tsx";
-import { Icon } from "./icons.tsx";
-import { useRefresh } from "./refresh.ts";
-import { installedPages, pageTitles, paletteOpenAtom } from "./state.ts";
+} from "../components/ui/breadcrumb.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Kbd } from "../components/ui/kbd.tsx";
+import { SidebarTrigger } from "../components/ui/sidebar.tsx";
+import { useRefresh } from "../state/refresh.ts";
+import { installedPages, pageTitles, paletteOpenAtom } from "../state/state.ts";
 import { isDark, setTheme } from "./theme.ts";
-import { IconButton } from "./tips.tsx";
 
 const Crumbs = () => {
   const matches = useRouteMatches();

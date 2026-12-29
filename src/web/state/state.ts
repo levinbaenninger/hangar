@@ -3,7 +3,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { AsyncResult, Atom, AtomRpc } from "effect/reactivity";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
-import { isForOthers, itemId, kindTitles } from "../shared/domain.ts";
+import { isForOthers, itemId, kindTitles } from "../../shared/domain.ts";
 import type {
   Item,
   ItemState,
@@ -13,9 +13,9 @@ import type {
   Task,
   TaskEvent,
   TrackedFile,
-} from "../shared/domain.ts";
-import { toGroups } from "../shared/groups.ts";
-import { DotRpcs, leavePath, rpcPath, tokenHeader } from "../shared/rpc.ts";
+} from "../../shared/domain.ts";
+import { toGroups } from "../../shared/groups.ts";
+import { DotRpcs, leavePath, rpcPath, tokenHeader } from "../../shared/rpc.ts";
 
 const token =
   document.querySelector<HTMLMetaElement>('meta[name="dot-token"]')?.content ??

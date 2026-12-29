@@ -7,32 +7,32 @@ import type {
   ItemState,
   OtherApp,
   TrackedFile,
-} from "../shared/domain.ts";
-import { canHaveProfile, isForOthers } from "../shared/domain.ts";
-import { singular } from "../shared/groups.ts";
-import { Button } from "./components/ui/button.tsx";
+} from "../../shared/domain.ts";
+import { canHaveProfile, isForOthers } from "../../shared/domain.ts";
+import { singular } from "../../shared/groups.ts";
+import { EntryIcon } from "../components/entry-icon.tsx";
+import { Command } from "../components/icon-button.tsx";
+import { Button } from "../components/ui/button.tsx";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "./components/ui/sheet.tsx";
-import { ContentsPart } from "./contents.tsx";
-import { canKeep, useDecide } from "./decide.ts";
-import { EntryIcon } from "./entry-icon.tsx";
-import { usePanel } from "./panel.ts";
+} from "../components/ui/sheet.tsx";
+import { ItemProfile } from "../machines/profiles.tsx";
+import { canKeep, useDecide } from "../state/decide.ts";
+import { usePanel } from "../state/panel.ts";
+import { entriesAtom, entryName, ifType, pageOf } from "../state/state.ts";
+import type { Entry } from "../state/state.ts";
 import {
   installPlan,
   moveCommand,
   movePlan,
   removePlan,
   useStart,
-} from "./plans.ts";
-import { ItemProfile } from "./profiles.tsx";
-import { entriesAtom, entryName, ifType, pageOf } from "./state.ts";
-import type { Entry } from "./state.ts";
-import { Command } from "./tips.tsx";
+} from "../tasks/plans.ts";
+import { ContentsPart } from "./contents.tsx";
 
 interface Fact {
   readonly label: string;

@@ -1,10 +1,10 @@
 import { useAtomSet } from "@effect/atom-solid";
 
-import { shortName } from "../shared/domain.ts";
-import type { Item, OtherApp } from "../shared/domain.ts";
-import { singular } from "../shared/groups.ts";
-import { planAtom, taskAtom } from "./state.ts";
-import type { Plan } from "./state.ts";
+import { shortName } from "../../shared/domain.ts";
+import type { Item, OtherApp } from "../../shared/domain.ts";
+import { singular } from "../../shared/groups.ts";
+import { planAtom, taskAtom } from "../state/state.ts";
+import type { Plan } from "../state/state.ts";
 
 const count = (items: readonly Item[], subject?: string) => {
   const [first] = items;
