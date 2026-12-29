@@ -50,11 +50,8 @@ export class Changes extends Context.Service<
 
       /** Only what dot itself found, so nothing else ends up in a command. */
       const known = Effect.fnUntraced(function* (keys: readonly ItemKey[]) {
-        const sections = yield* inventory.sections;
         const all = new Map(
-          sections
-            .flatMap((section) => section.items)
-            .map((item) => [itemId(item), item])
+          (yield* inventory.items).map((item) => [itemId(item), item])
         );
         return yield* Effect.forEach(
           keys,
@@ -93,10 +90,8 @@ export class Changes extends Context.Service<
         if (names.size === 0) {
           return;
         }
-        const left = (yield* inventory.sections)
-          .flatMap((section) => section.items)
-          .map(({ name }) => name);
-        for (const name of names.difference(new Set(left))) {
+        const left = new Set((yield* inventory.items).map(({ name }) => name));
+        for (const name of names.difference(left)) {
           yield* lists.drop("ignore", name);
         }
       });

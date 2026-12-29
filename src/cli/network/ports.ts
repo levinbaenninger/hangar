@@ -13,7 +13,7 @@ export const splitAddress = (address: string) => {
 };
 
 /** Something that listens: one program on one port. */
-export interface Listener {
+interface Listener {
   readonly addresses: readonly string[];
   readonly pid: number;
   readonly port: number;

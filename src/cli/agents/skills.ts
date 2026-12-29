@@ -12,7 +12,7 @@ const SkillLock = Schema.Struct({
   ),
 });
 /** The `description` of a SKILL.md, which is YAML but only ever one line here. */
-export const skillDescription = (markdown: string) => {
+const skillDescription = (markdown: string) => {
   const line =
     /^description:\s*(?<text>.+)$/mu.exec(markdown)?.groups?.text?.trim() ?? "";
   if (/^[>|]/u.test(line)) {

@@ -29,6 +29,8 @@ export class Inventory extends Context.Service<
   {
     /** Everything by kind, without what takes a while to find out. */
     readonly sections: Effect.Effect<readonly Section[], Unreadable>;
+    /** The same in one list. */
+    readonly items: Effect.Effect<readonly Item[], Unreadable>;
     /** All there is to show, with descriptions. */
     readonly overview: Effect.Effect<Overview, Unreadable>;
     /** Puts an installed item on its list and says which line that was. */
@@ -72,6 +74,7 @@ export class Inventory extends Context.Service<
         const known = new Set(here.map((name) => listedId({ kind, name })));
         const away = [...limits]
           .filter(([id, limit]) => limit.kind === kind && !known.has(id))
+          // Homebrew lists installed apps without their tap, but tools with it.
           .map(([, { name }]) => (kind === "app" ? shortName(name) : name));
         const items = yield* Effect.forEach(
           [...here, ...away].toSorted(byName),
@@ -230,7 +233,15 @@ export class Inventory extends Context.Service<
         return line;
       });
 
-      return Inventory.of({ ignore, keep, overview, sections });
+      return Inventory.of({
+        ignore,
+        items: sections.pipe(
+          Effect.map((all) => all.flatMap(({ items }) => items))
+        ),
+        keep,
+        overview,
+        sections,
+      });
     })
   );
 }

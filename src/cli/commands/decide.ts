@@ -2,19 +2,15 @@ import { Console, Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
 import { Profile, shortName } from "../../shared/domain.ts";
-import type { ItemKey } from "../../shared/domain.ts";
 import { DotError } from "../../shared/rpc.ts";
 import { Inventory } from "../inventory.ts";
 import { Lists } from "../lists/lists.ts";
-import { nameArgument } from "./common.ts";
+import { itemsCalled, nameArgument } from "./common.ts";
 
-/** Every undecided item with this name: Hex is both an app and a skill. */
 const undecided = Effect.fnUntraced(function* (name: string) {
-  const inventory = yield* Inventory;
-  const found: ItemKey[] = (yield* inventory.sections)
-    .flatMap(({ items }) => items)
-    .filter(({ state }) => state === "unlisted")
-    .filter((item) => item.name === name || shortName(item.name) === name);
+  const found = (yield* itemsCalled(name)).filter(
+    ({ state }) => state === "unlisted"
+  );
   if (found.length === 0) {
     return yield* new DotError({
       message: `nothing called '${name}' is installed and off the list. Run \`dot\` to see what is.`,

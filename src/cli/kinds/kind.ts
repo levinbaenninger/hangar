@@ -16,7 +16,7 @@ export interface Found {
   readonly wanted: Notes;
 }
 
-export interface Relations {
+interface Relations {
   /** Name -> the app or plugin that brought it, for what nobody chose. */
   readonly hosts?: Notes;
   /** Name -> a repo or a heading it stands under. */
@@ -27,7 +27,8 @@ export interface Relations {
 
 /**
  * All that is special about one kind of thing. To add a kind, write one of
- * these, name it in kinds.ts, and give it a table in lists/lists.ts.
+ * these, name it in kinds.ts and shared/domain.ts, give it a table in
+ * lists/lists.ts, and add the step to setup.ts that installs it.
  */
 export interface KindRules {
   readonly find: Effect.Effect<Found, Unreadable>;

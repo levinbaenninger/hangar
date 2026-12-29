@@ -1,14 +1,13 @@
 import { Console, Effect, Option, Ref } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { Kind, shortName } from "../../shared/domain.ts";
+import { Kind } from "../../shared/domain.ts";
 import { DotError } from "../../shared/rpc.ts";
 import { Changes } from "../changes.ts";
-import { Inventory } from "../inventory.ts";
 import { Setup } from "../setup.ts";
 import { Shell, describe } from "../system/shell.ts";
 import type { Run } from "../system/tasks.ts";
-import { nameArgument, paint } from "./common.ts";
+import { itemsCalled, nameArgument, paint } from "./common.ts";
 
 /** Runs the steps in this terminal, and fails in the end when one of them did. */
 const attached = Effect.fnUntraced(function* <E>(
@@ -67,10 +66,7 @@ export const remove = Command.make(
   },
   Effect.fn("remove")(function* ({ kind, name }) {
     const changes = yield* Changes;
-    const inventory = yield* Inventory;
-    const removable = (yield* inventory.sections)
-      .flatMap(({ items }) => items)
-      .filter((item) => item.name === name || shortName(item.name) === name)
+    const removable = (yield* itemsCalled(name))
       .filter((item) => Option.getOrElse(kind, () => item.kind) === item.kind)
       .filter((item) => item.remove !== null);
     if (removable.length !== 1) {
