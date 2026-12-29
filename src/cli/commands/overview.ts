@@ -91,11 +91,12 @@ export const show = Effect.gen(function* () {
     ],
     { concurrency: "unbounded" }
   );
+  const tracked = files.filter(({ only }) => only === "").length;
   const about =
     problems.length > 0
       ? problems.map((problem) => paint("red", `  ✗ Files: ${problem}`))
       : [
-          `  ${paint("green", "✓")} ${"Files".padEnd(20)}${files.filter(({ only }) => only === "").length} tracked, edits are saved and pushed`,
+          `  ${paint("green", "✓")} ${"Files".padEnd(20)}${tracked} tracked${tracked > 0 ? ", edits are saved and pushed" : ""}`,
         ];
   const now = yield* Clock.currentTimeMillis;
   yield* Console.log(

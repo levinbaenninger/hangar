@@ -7,7 +7,7 @@ import { CommandPart, Rule } from "./parts.tsx";
 
 export const FileDetail = (props: { readonly file: TrackedFile }) => (
   <>
-    <p>Synced to your private repo, so keep passwords out.</p>
+    <p>Synced to your repo, so keep passwords out.</p>
     <Rule />
     <CommandPart
       title="Earlier versions"
