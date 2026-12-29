@@ -7,15 +7,15 @@ import { Effect, FileSystem, Layer } from "effect";
 import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
-import { DotRpcs, leavePath, rpcPath } from "../../shared/rpc.ts";
+import { HangarRpcs, leavePath, rpcPath } from "../../shared/rpc.ts";
 import { Machine } from "../system/machine.ts";
 import { guard } from "./guard.ts";
 import { handlers } from "./handlers.ts";
 import { buildTime, runningFile } from "./open.ts";
 import { Visitors } from "./visitors.ts";
 
-const pageFile = fileURLToPath(new URL("dot.html", import.meta.url));
-const tokenPlaceholder = "%DOT_TOKEN%";
+const pageFile = fileURLToPath(new URL("hangar.html", import.meta.url));
+const tokenPlaceholder = "%HANGAR_TOKEN%";
 
 const pageHeaders = {
   "cache-control": "no-store",
@@ -57,7 +57,7 @@ const leave = HttpRouter.add(
 );
 
 /** The usual address, so an old tab finds the page again. */
-const usualPort = Number(process.env.DOT_PORT ?? 4747);
+const usualPort = Number(process.env.HANGAR_PORT ?? 4747);
 
 /** Serves the page to this machine only, until nobody needs it any more. */
 export const serve = Effect.gen(function* () {
@@ -66,7 +66,7 @@ export const serve = Effect.gen(function* () {
   const token = randomBytes(24).toString("base64url");
 
   const rpc = RpcServer.layerHttp({
-    group: DotRpcs,
+    group: HangarRpcs,
     path: rpcPath,
     protocol: "http",
   }).pipe(Layer.provide(handlers), Layer.provide(RpcSerialization.layerNdjson));
@@ -91,7 +91,7 @@ export const serve = Effect.gen(function* () {
     const url = `http://127.0.0.1:${"port" in address ? address.port : ""}/`;
     const file = machine.at(runningFile);
     const running = { build: yield* buildTime, pid: process.pid, url };
-    yield* fs.makeDirectory(machine.at("~/.cache/dot"), { recursive: true });
+    yield* fs.makeDirectory(machine.at("~/.cache/hangar"), { recursive: true });
     yield* fs.writeFileString(file, JSON.stringify(running));
     yield* visitors.allGone;
     yield* fs.remove(file, { force: true });

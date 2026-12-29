@@ -3,7 +3,7 @@ import type { Item } from "../../shared/domain.ts";
 
 export type Choice = "keep" | "ignore";
 
-/** Whether dot can install it itself, so it can stand on a list. */
+/** Whether Hangar can install it itself, so it can stand on a list. */
 export const canKeep = (item: Item) => typeof item.keep !== "string";
 
 /** What Keep does when it can't keep all of them. */
@@ -17,7 +17,7 @@ export const keepHint = (items: readonly Item[]) => {
 
 /**
  * What a choice does to items that belong together. Keeping puts each of them on
- * its list. The ones dot can't install itself are ignored, since they come back
+ * its list. The ones Hangar can't install itself are ignored, since they come back
  * with the app they belong to.
  */
 export const sortByChoice = (

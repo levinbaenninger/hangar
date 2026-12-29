@@ -2,12 +2,12 @@ import { spawn } from "node:child_process";
 
 import { Console, Effect, FileSystem, Option, Schedule, Schema } from "effect";
 
-import { DotError } from "../../shared/rpc.ts";
+import { HangarError } from "../../shared/rpc.ts";
 import { changedAt } from "../system/files.ts";
 import { Machine } from "../system/machine.ts";
 import { Shell } from "../system/shell.ts";
 
-/** Where the running page is, for the next `dot open`. */
+/** Where the running page is, for the next `hangar open`. */
 export const Running = Schema.Struct({
   /** When the program was built. An older one has to make room. */
   build: Schema.Finite,
@@ -15,7 +15,7 @@ export const Running = Schema.Struct({
   url: Schema.String,
 });
 const RunningJson = Schema.fromJsonString(Running);
-export const runningFile = "~/.cache/dot/page.json";
+export const runningFile = "~/.cache/hangar/page.json";
 
 const program = import.meta.filename;
 export const buildTime = Effect.gen(function* () {
@@ -35,7 +35,7 @@ const findRunning = Effect.gen(function* () {
     return await response.text();
   });
   // Something else may have taken the port since.
-  return page.includes('name="dot-token"')
+  return page.includes('name="hangar-token"')
     ? Option.some(running)
     : Option.none();
 }).pipe(Effect.orElseSucceed(() => Option.none<typeof Running.Type>()));
@@ -71,8 +71,8 @@ export const open = Effect.fn("open")(function* (options: {
     })
   );
   if (Option.isNone(running) || !isCurrent(running)) {
-    return yield* new DotError({
-      message: "the page did not start. Run `dot serve` to see why.",
+    return yield* new HangarError({
+      message: "the page did not start. Run `hangar serve` to see why.",
     });
   }
   const { url } = running.value;

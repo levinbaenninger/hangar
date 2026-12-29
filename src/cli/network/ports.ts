@@ -138,7 +138,7 @@ export const makeListeners = Effect.gen(function* () {
       : `${project} (${program})`;
   };
 
-  /** Each with its program, but without dot itself and parts of the system. */
+  /** Each with its program, but without Hangar itself and parts of the system. */
   const listeners = Effect.gen(function* () {
     const others = (yield* found).filter(({ pid }) => pid !== process.pid);
     if (others.length === 0) {

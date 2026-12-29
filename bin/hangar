@@ -1,15 +1,15 @@
 #!/bin/sh
-# Starts dot. On a machine that does not have it yet, this fetches the source
+# Starts Hangar. On a machine that does not have it yet, this fetches the source
 # and builds it first.
 set -e
 export PATH="$HOME/.vite-plus/bin:$PATH"
-home="$HOME/.local/share/dot"
+home="$HOME/.local/share/hangar"
 node="$HOME/.vite-plus/bin/node"
 
-if [ ! -f "$home/dot.mjs" ] || [ ! -x "$node" ]; then
-  # .zshrc runs `dot warn`; opening a terminal should not install anything.
+if [ ! -f "$home/hangar.mjs" ] || [ ! -x "$node" ]; then
+  # .zshrc runs `hangar warn`; opening a terminal should not install anything.
   [ "$1" = warn ] && exit 0
-  echo "Setting up dot, this happens once" >&2
+  echo "Setting up Hangar, this happens once" >&2
   if [ ! -x "$node" ]; then
     # Its own default folder is another one; .zshrc and .zshenv expect this one.
     curl -fsSL https://vite.plus |
@@ -21,4 +21,4 @@ if [ ! -f "$home/dot.mjs" ] || [ ! -x "$node" ]; then
   (cd "$home/source" && vp install && vp run deploy)
 fi
 
-exec "$node" "$home/dot.mjs" "$@"
+exec "$node" "$home/hangar.mjs" "$@"

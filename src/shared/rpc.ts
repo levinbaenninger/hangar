@@ -15,10 +15,10 @@ import {
 } from "./domain.ts";
 
 /** Something the user should read, in words they can act on. */
-export class DotError extends Schema.TaggedError<
-  DotError,
+export class HangarError extends Schema.TaggedError<
+  HangarError,
   { readonly brand: unique symbol }
->()("DotError", {
+>()("HangarError", {
   message: Schema.String,
 }) {}
 
@@ -33,52 +33,60 @@ export class NotAllowed extends Schema.TaggedError<
 }) {}
 
 /** The page sends this header with every call; see `cli/server/guard.ts`. */
-export const tokenHeader = "x-dot-token";
+export const tokenHeader = "x-hangar-token";
 export const rpcPath = "/rpc";
 /** The page calls this when it is closed on purpose. */
 export const leavePath = "/leave";
 
-export class DotRpcs extends RpcGroup.make(
-  Rpc.make("Overview", { error: DotError, success: Overview }),
-  Rpc.make("Keep", { error: DotError, payload: ItemKey, success: ListLine }),
-  Rpc.make("Ignore", { error: DotError, payload: ItemKey, success: ListLine }),
-  Rpc.make("Undo", { error: DotError, payload: ListLine }),
+export class HangarRpcs extends RpcGroup.make(
+  Rpc.make("Overview", { error: HangarError, success: Overview }),
+  Rpc.make("Keep", { error: HangarError, payload: ItemKey, success: ListLine }),
+  Rpc.make("Ignore", {
+    error: HangarError,
+    payload: ItemKey,
+    success: ListLine,
+  }),
+  Rpc.make("Undo", { error: HangarError, payload: ListLine }),
   /** Says which profile wants an app or tool. Null is for every machine. */
   Rpc.make("Assign", {
-    error: DotError,
+    error: HangarError,
     payload: { item: ItemKey, profile: Schema.NullOr(Profile) },
   }),
   /** Says what this machine is used for. */
   Rpc.make("UseProfiles", {
-    error: DotError,
+    error: HangarError,
     payload: { profiles: Schema.Array(Profile) },
   }),
   /** Pictures of the installed apps, as data URLs by item id. */
   Rpc.make("Icons", {
-    error: DotError,
+    error: HangarError,
     success: Schema.Record(Schema.String, Schema.String),
   }),
-  Rpc.make("Network", { error: DotError, success: NetworkOverview }),
+  Rpc.make("Network", { error: HangarError, success: NetworkOverview }),
   /** Answers with the address for other machines. */
   Rpc.make("SharePort", {
-    error: DotError,
+    error: HangarError,
     payload: { port: PortNumber },
     success: Schema.String,
   }),
   Rpc.make("StopSharing", {
-    error: DotError,
+    error: HangarError,
     payload: { port: PortNumber },
   }),
   /** The page names what to do. Which commands that takes is decided here. */
   Rpc.make("Perform", {
-    error: Schema.Union([DotError, NotAllowed]),
+    error: Schema.Union([HangarError, NotAllowed]),
     payload: { task: Task },
     stream: true,
     success: TaskEvent,
   }),
-  Rpc.make("Read", { error: DotError, payload: Readable, success: Contents }),
+  Rpc.make("Read", {
+    error: HangarError,
+    payload: Readable,
+    success: Contents,
+  }),
   /** Opens the settings of macOS where an app gets that permission. */
-  Rpc.make("OpenPermissions", { error: DotError }),
+  Rpc.make("OpenPermissions", { error: HangarError }),
   /** Why edits are not being saved or pushed, repeated for as long as the page is open. */
   Rpc.make("SyncProblems", {
     stream: true,

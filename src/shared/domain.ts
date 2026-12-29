@@ -55,7 +55,7 @@ export const Profile = Schema.String.pipe(
 export const profileTitle = (profile: string) =>
   `${profile.slice(0, 1).toUpperCase()}${profile.slice(1)}`;
 
-/** Whether `dot assign` can say which profile it is for. The others need a file such as agents.work.toml. */
+/** Whether `hangar assign` can say which profile it is for. The others need a file such as agents.work.toml. */
 export const canHaveProfile = (kind: Kind) => kind === "app" || kind === "tool";
 
 /** One line in one of the lists. Adding and undoing both work on these. */
@@ -71,7 +71,7 @@ export const Item = Schema.Struct({
   /** What it is, in one sentence. Empty when nobody says. */
   about: Schema.String,
   homepage: Schema.NullOr(Schema.String),
-  /** The line that puts it on its list, or why dot can't write one. */
+  /** The line that puts it on its list, or why Hangar can't write one. */
   keep: Schema.Union([ListLine, Schema.String]),
   kind: Kind,
   name: Schema.String,
@@ -185,7 +185,7 @@ export const Share = Schema.Struct({
   /** False when it is on the list of this machine but not shared right now. */
   active: Schema.Boolean,
   machine: Schema.String,
-  /** True when it is in shares.toml, so `dot apply` brings it back. */
+  /** True when it is in shares.toml, so `hangar apply` brings it back. */
   onList: Schema.Boolean,
   port: PortNumber,
   /** What answers there. Empty when nothing says. */

@@ -38,7 +38,7 @@ const Disconnected = () => (
       <EmptyDescription>This page returns when it does.</EmptyDescription>
     </EmptyHeader>
     <EmptyContent>
-      <TerminalCommand text="dot open" />
+      <TerminalCommand text="hangar open" />
     </EmptyContent>
   </Empty>
 );

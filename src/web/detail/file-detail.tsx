@@ -11,11 +11,11 @@ export const FileDetail = (props: { readonly file: TrackedFile }) => (
     <Rule />
     <CommandPart
       title="Earlier versions"
-      command={`dot history ${quoted(props.file.path)}`}
+      command={`hangar history ${quoted(props.file.path)}`}
     />
     <CommandPart
       title="Undo the last change"
-      command={`dot undo ${quoted(props.file.path)}`}
+      command={`hangar undo ${quoted(props.file.path)}`}
     />
     <Show when={props.file.type !== "absent"}>
       <Rule />

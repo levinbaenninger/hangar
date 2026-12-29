@@ -87,7 +87,7 @@ export const makeInstalledServers = Effect.gen(function* () {
     codex: readData(codexConfig, Schema.Struct({ mcp_servers: McpServers }), {
       mcp_servers: {},
     }).pipe(Effect.map((found) => found.mcp_servers)),
-    /** Nobody has to use Codex. Claude Code comes with `dot apply`. */
+    /** Nobody has to use Codex. Claude Code comes with `hangar apply`. */
     usesCodex: Effect.all([
       shell.which("codex"),
       isThere(fs, machine.at(codexConfig)),

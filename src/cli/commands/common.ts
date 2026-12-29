@@ -10,7 +10,7 @@ export const paint = (style: Parameters<typeof styleText>[0], text: string) =>
   styleText(style, text, { stream: process.stdout });
 
 export const nameArgument = Argument.String("name").pipe(
-  Argument.withDescription("The name as `dot` shows it")
+  Argument.withDescription("The name as `hangar` shows it")
 );
 
 /** Everything with this name, or short name: Hex is both an app and a skill. */

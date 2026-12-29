@@ -11,16 +11,16 @@ Over time a computer collects apps, command line tools, agent skills and MCP ser
   <img src="assets/today-light.png" alt="Hangar's Today page. One tool is missing, and four things wait for a decision.">
 </picture>
 
-It is a command, `dot`, with a page that runs only on your own machine.
+It is a command, `hangar`, with a page that runs only on your own machine.
 
 ```sh
-dot                # what is missing or undecided
-dot open           # the same on a page, where you can decide
-dot add jq         # put it on the list
-dot ignore vlc     # stop reporting it
-dot remove vlc     # uninstall it and take it off the list
-dot apply          # install what the lists want
-dot share 5173     # let your other machines open a local port, through Tailscale
+hangar                # what is missing or undecided
+hangar open           # the same on a page, where you can decide
+hangar add jq         # put it on the list
+hangar ignore vlc     # stop reporting it
+hangar remove vlc     # uninstall it and take it off the list
+hangar apply          # install what the lists want
+hangar share 5173     # let your other machines open a local port, through Tailscale
 ```
 
 ## What it covers
@@ -31,7 +31,7 @@ dot share 5173     # let your other machines open a local port, through Tailscal
 - **Dotfiles** that [mise](https://mise.jdx.dev/dotfiles.html) tracks and syncs: what is tracked, and whether edits get pushed.
 - **Machines** on your [Tailscale](https://tailscale.com) network: which are online, whose key expires, and which ports they share.
 
-You need macOS or Linux, also in WSL, with Homebrew. The rest is optional: without Tailscale or mise, for example, that part stays empty or says why. One thing to know: when your lists name a skill, a Claude plugin or an MCP server and Claude Code is not there, `dot apply` installs it with Anthropic's own script.
+You need macOS or Linux, also in WSL, with Homebrew. The rest is optional: without Tailscale or mise, for example, that part stays empty or says why. One thing to know: when your lists name a skill, a Claude plugin or an MCP server and Claude Code is not there, `hangar apply` installs it with Anthropic's own script.
 
 Hangar is young and made for one person's setup first. Expect rough edges.
 
@@ -39,12 +39,12 @@ Hangar is young and made for one person's setup first. Expect rough edges.
 
 ```sh
 mkdir -p ~/.local/bin
-curl -fsSL https://raw.githubusercontent.com/levinbaenninger/hangar/main/bin/dot -o ~/.local/bin/dot
-chmod +x ~/.local/bin/dot
-dot
+curl -fsSL https://raw.githubusercontent.com/levinbaenninger/hangar/main/bin/hangar -o ~/.local/bin/hangar
+chmod +x ~/.local/bin/hangar
+hangar
 ```
 
-`~/.local/bin` has to be on your `PATH`. The first start builds Hangar in `~/.local/share/dot`. It installs Vite+ in `~/.vite-plus` if you don't have it. `dot update` updates Hangar later.
+`~/.local/bin` has to be on your `PATH`. The first start builds Hangar in `~/.local/share/hangar`. It installs Vite+ in `~/.vite-plus` if you don't have it. `hangar update` updates Hangar later.
 
 ## Your lists
 
@@ -57,7 +57,7 @@ They are plain files in `~/.config/mise`, so they fit into the dotfiles mise syn
 | `agents/mcp.toml` | MCP servers |
 | `shares.toml` | Ports each machine shares |
 | `config.toml` | mise's own file, which says what dotfiles it tracks |
-| `hooks/after-apply`, `hooks/after-update` | Scripts of your own that `dot apply` and `dot update` run last |
+| `hooks/after-apply`, `hooks/after-update` | Scripts of your own that `hangar apply` and `hangar update` run last |
 
 ```toml
 # agents.toml
@@ -79,20 +79,20 @@ vlc = "came with the machine"
 
 ### Different machines
 
-Say what a machine is for with `dot profile work`. Then `dot assign figma --to work` wants an app only there. `agents.work.toml`, `agents/mcp.work.toml` and mise's `config.work.toml` count only on those machines too.
+Say what a machine is for with `hangar profile work`. Then `hangar assign figma --to work` wants an app only there. `agents.work.toml`, `agents/mcp.work.toml` and mise's `config.work.toml` count only on those machines too.
 
 The Brewfile is Ruby, so `if OS.mac?` works as well. Hangar shows what is meant for other machines, with a label.
 
 ## Safety
 
 - The page is served to `127.0.0.1` only, and only that page can call the server.
-- Nothing is uninstalled unless you say so. `dot remove` doesn't ask again, the page does.
+- Nothing is uninstalled unless you say so. `hangar remove` doesn't ask again, the page does.
 - Hangar hides values that look like secrets in MCP servers. Still, never put a secret into a list that gets synced.
-- On a Mac, uninstalling or moving an app needs the App Management permission for the app you started `dot` from, such as your terminal.
+- On a Mac, uninstalling or moving an app needs the App Management permission for the app you started `hangar` from, such as your terminal.
 
 ## For agents
 
-`dot list --json` says everything Hangar knows, and every command works without the page.
+`hangar list --json` says everything Hangar knows, and every command works without the page.
 
 ## Work on it
 

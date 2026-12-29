@@ -107,18 +107,18 @@ export const show = Effect.gen(function* () {
       machineSummary(machines, now),
       ...listed(
         "Missing",
-        "dot apply, or dot remove NAME",
+        "hangar apply, or hangar remove NAME",
         sections,
         "missing"
       ),
       ...listed(
         "Not on the list",
-        "dot add NAME, dot ignore NAME or dot remove NAME",
+        "hangar add NAME, hangar ignore NAME or hangar remove NAME",
         sections,
         "unlisted"
       ),
       "",
-      `  ${paint("dim", "dot open shows everything. dot --help lists the commands.")}`,
+      `  ${paint("dim", "hangar open shows everything. hangar --help lists the commands.")}`,
       "",
     ].join("\n")
   );

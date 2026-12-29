@@ -2,7 +2,7 @@ import { Console, Effect, Option, Ref } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { Kind } from "../../shared/domain.ts";
-import { DotError } from "../../shared/rpc.ts";
+import { HangarError } from "../../shared/rpc.ts";
 import { Changes } from "../changes.ts";
 import { Setup } from "../setup.ts";
 import { Shell, describe } from "../system/shell.ts";
@@ -30,7 +30,7 @@ const attached = Effect.fnUntraced(function* <E>(
   );
   const failures = yield* Ref.get(failed);
   if (failures.length > 0) {
-    return yield* new DotError({
+    return yield* new HangarError({
       message: `these steps failed:\n${failures.map((step) => `  ${step}`).join("\n")}`,
     });
   }
@@ -71,7 +71,7 @@ export const remove = Command.make(
       .filter((item) => item.remove !== null);
     if (removable.length !== 1) {
       const kinds = removable.map((item) => item.kind).join(" or ");
-      return yield* new DotError({
+      return yield* new HangarError({
         message:
           removable.length === 0
             ? `nothing called '${name}' can be removed.`

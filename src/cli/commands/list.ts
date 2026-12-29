@@ -60,7 +60,7 @@ export const list = Command.make(
     for (const { error, kind } of overview.sections.filter(isWanted)) {
       if (error !== null) {
         yield* Console.error(
-          `dot: could not check ${kindTitles[kind]}: ${error}`
+          `hangar: could not check ${kindTitles[kind]}: ${error}`
         );
       }
     }

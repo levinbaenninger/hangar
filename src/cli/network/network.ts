@@ -2,7 +2,7 @@ import { Context, Effect, Layer, Schema } from "effect";
 
 import { Protocol } from "../../shared/domain.ts";
 import type { LocalPort, NetworkOverview, Share } from "../../shared/domain.ts";
-import { DotError } from "../../shared/rpc.ts";
+import { HangarError } from "../../shared/rpc.ts";
 import { Lists } from "../lists/lists.ts";
 import { shareLine } from "../lists/toml.ts";
 import { Shell } from "../system/shell.ts";
@@ -34,22 +34,22 @@ export class Network extends Context.Service<
     /** Why this machine will soon drop off Tailscale. Empty when it won't. */
     readonly expiring: Effect.Effect<readonly string[]>;
     /** Signs in again, so the key lasts for another while. Needs a terminal. */
-    readonly renew: Effect.Effect<void, DotError | Unreadable>;
+    readonly renew: Effect.Effect<void, HangarError | Unreadable>;
     /** Shares a local port and answers with its address. */
     readonly share: (
       port: number,
       protocol: Protocol
-    ) => Effect.Effect<string, DotError | Unreadable>;
+    ) => Effect.Effect<string, HangarError | Unreadable>;
     readonly stopSharing: (
       port: number
-    ) => Effect.Effect<void, DotError | Unreadable>;
+    ) => Effect.Effect<void, HangarError | Unreadable>;
     /** Ports this machine should share, but does not. */
     readonly missing: Effect.Effect<
       readonly Pick<Share, "port" | "protocol">[],
       Unreadable
     >;
   }
->()("dot/cli/Network") {
+>()("hangar/cli/Network") {
   static readonly layer = Layer.effect(
     Network,
     Effect.gen(function* () {
@@ -167,7 +167,7 @@ export class Network extends Context.Service<
           current &&
           (current.target !== port || current.protocol !== protocol)
         ) {
-          return yield* new DotError({
+          return yield* new HangarError({
             message: `Port ${port} is already shared as ${connected.urlOf(name, current)}, which opens port ${current.target}.`,
           });
         }
@@ -175,7 +175,7 @@ export class Network extends Context.Service<
           (entry) => entry.port === port && entry.url !== null
         );
         if (!current && open) {
-          return yield* new DotError({
+          return yield* new HangarError({
             message: `${open.program} already listens for other machines. Open ${open.url ?? url}.`,
           });
         }
@@ -196,9 +196,9 @@ export class Network extends Context.Service<
         const current = (yield* served).find((entry) => entry.port === port);
         const onList = (yield* lists.shares)[name]?.[port];
         if (!isProtocol(onList)) {
-          return yield* new DotError({
+          return yield* new HangarError({
             message: current
-              ? `Port ${port} was not shared by dot. If nothing needs it, run: tailscale serve --${current.protocol}=${port} off`
+              ? `Port ${port} was not shared by Hangar. If nothing needs it, run: tailscale serve --${current.protocol}=${port} off`
               : `Port ${port} is not shared.`,
           });
         }

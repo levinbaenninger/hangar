@@ -226,7 +226,7 @@ export const addPluginFolder = Effect.fnUntraced(function* (machine: {
 export const makeMachine = (differences: Differences = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const home = yield* fs.makeTempDirectoryScoped({ prefix: "dot-test-" });
+    const home = yield* fs.makeTempDirectoryScoped({ prefix: "hangar-test-" });
     const at = (path: string) =>
       path.startsWith("~/") ? `${home}/${path.slice(2)}` : path;
     const write = (path: string, content: string) =>
@@ -262,7 +262,7 @@ export const makeMachine = (differences: Differences = {}) =>
     yield* write("~/Shared/Steam.app/Contents/Info.plist", "");
     yield* write("~/Shared/Zoom.app/Contents/Info.plist", "");
     yield* write(
-      "~/.cache/dot/casks.json",
+      "~/.cache/hangar/casks.json",
       JSON.stringify([
         cask("rex", "Rex.app", "com.rex"),
         cask("rex@beta", "Rex.app", "com.rex"),

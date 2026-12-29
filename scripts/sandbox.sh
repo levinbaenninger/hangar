@@ -5,15 +5,15 @@
 # plugins and MCP servers are copies. Prints the address.
 set -e
 cd "$(dirname "$0")/.."
-copy="${TMPDIR:-/tmp}/dot-sandbox"
+copy="${TMPDIR:-/tmp}/hangar-sandbox"
 state=.local/state/mise/history
 
-if [ -f "$copy/.cache/dot/page.json" ]; then
-  kill "$(jq .pid "$copy/.cache/dot/page.json")" 2>/dev/null || true
+if [ -f "$copy/.cache/hangar/page.json" ]; then
+  kill "$(jq .pid "$copy/.cache/hangar/page.json")" 2>/dev/null || true
 fi
 rm -rf "$copy"
 mkdir -p "$copy/.config" "$copy/.claude/plugins" "$copy/.codex" \
-  "$copy/.agents" "$copy/.local/state/mise" "$copy/.cache/dot"
+  "$copy/.agents" "$copy/.local/state/mise" "$copy/.cache/hangar"
 cp -R ~/.config/mise "$copy/.config/"
 cp -R ~/.agents/skills ~/.agents/.skill-lock.json "$copy/.agents/"
 cp -R ~/.claude/skills "$copy/.claude/"
@@ -27,7 +27,7 @@ mkdir -p "$copy/.local/share"
 for file in .zshrc .zshenv .zprofile .gitconfig .config/nvim .config/starship.toml; do
   [ ! -e ~/"$file" ] || cp -RL ~/"$file" "$copy/$file"
 done
-[ ! -d ~/.cache/dot/icons ] || cp -R ~/.cache/dot/icons "$copy/.cache/dot/"
+[ ! -d ~/.cache/hangar/icons ] || cp -R ~/.cache/hangar/icons "$copy/.cache/hangar/"
 ln -s ~/.vite-plus "$copy/.vite-plus"
 
-HOME="$copy" DOT_PORT=4748 ~/.vite-plus/bin/node dist/dot.mjs open --no-browser
+HOME="$copy" HANGAR_PORT=4748 ~/.vite-plus/bin/node dist/hangar.mjs open --no-browser

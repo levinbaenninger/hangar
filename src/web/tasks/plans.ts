@@ -38,7 +38,7 @@ export const installPlan: Plan = {
   failed: "Could not install everything",
   names: [],
   task: { _tag: "Install" },
-  terminal: "dot apply",
+  terminal: "hangar apply",
 };
 
 const listNote = (items: readonly Item[]) => {
@@ -80,7 +80,7 @@ export const removePlan = (chosen: readonly Item[], from?: string): Plan => {
     },
     terminal:
       items.length === 1 && only
-        ? `dot remove ${quoted(shortName(only.name))}`
+        ? `hangar remove ${quoted(shortName(only.name))}`
         : null,
   } as const;
   if (items.every((item) => item.remove === "unlist")) {
@@ -109,7 +109,7 @@ export const removePlan = (chosen: readonly Item[], from?: string): Plan => {
   };
 };
 
-export const moveCommand = (app: string) => `dot move ${quoted(app)}`;
+export const moveCommand = (app: string) => `hangar move ${quoted(app)}`;
 
 const moveNote = (apps: readonly OtherApp[]) => {
   const changed = apps.filter(({ cask }) => cask?.way === "replace");

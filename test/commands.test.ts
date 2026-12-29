@@ -6,10 +6,10 @@ import { Effect } from "effect";
 import { Command } from "effect/cli";
 import { TestConsole } from "effect/testing";
 
-import { dot } from "../src/cli/commands/dot.ts";
+import { hangar } from "../src/cli/commands/hangar.ts";
 import { makeMachine } from "./fixture.ts";
 
-const runDot = Command.runWith(dot, { version: "1" });
+const runHangar = Command.runWith(hangar, { version: "1" });
 type Machine = Effect.Success<ReturnType<typeof makeMachine>>;
 
 /** Runs commands one after another, and answers with all they print. */
@@ -18,7 +18,7 @@ const run = (machine: Machine, ...commands: readonly string[]) =>
     const before = (yield* TestConsole.logLines).length;
     const errors: string[] = [];
     for (const command of commands) {
-      const error = yield* runDot(command.split(" ").filter(Boolean)).pipe(
+      const error = yield* runHangar(command.split(" ").filter(Boolean)).pipe(
         Effect.as([]),
         Effect.catch(({ message }) => Effect.succeed([message]))
       );
@@ -51,19 +51,19 @@ describe("the command itself", () => {
           • npm tools           0 installed, 1 not on the list
           • Machines            2 of 2 online, 1 shared port, mac drops off Tailscale in 10 days, server drops off Tailscale in 10 days
 
-          Missing  dot apply, or dot remove NAME
+          Missing  hangar apply, or hangar remove NAME
             Apps: zed
             Skills: improve
             MCP servers: mdn
 
-          Not on the list  dot add NAME, dot ignore NAME or dot remove NAME
+          Not on the list  hangar add NAME, hangar ignore NAME or hangar remove NAME
             Apps: figma
             Command line tools: anomalyco/tap/opentunnel, jq
             Skills: hex
             MCP servers: paper
             npm tools: t3
 
-          dot open shows everything. dot --help lists the commands.
+          hangar open shows everything. hangar --help lists the commands.
         "
       `);
     }).pipe(Effect.provide(NodeServices.layer))
@@ -152,7 +152,7 @@ describe("deciding in the terminal", () => {
       `);
       expect(errors).toMatchInlineSnapshot(`
         [
-          "nothing called 'hex' is installed and off the list. Run \`dot\` to see what is.",
+          "nothing called 'hex' is installed and off the list. Run \`hangar\` to see what is.",
         ]
       `);
       expect(yield* machine.read(brewfile)).toBe(
@@ -179,7 +179,7 @@ describe("deciding in the terminal", () => {
 
       expect(printed).toMatchInlineSnapshot(`
         [
-          "This machine has no profile. Set one with: dot profile private",
+          "This machine has no profile. Set one with: hangar profile private",
           "This machine is for: work, private",
           "tap/one: for work",
         ]
@@ -254,9 +254,9 @@ describe("changing things in the terminal", () => {
       expect(printed).toMatchInlineSnapshot(`
         [
           "https://mac.tail1.ts.net:5173
-        Your other machines can open this now, also after a restart. Stop with: dot unshare 5173",
+        Your other machines can open this now, also after a restart. Stop with: hangar unshare 5173",
           "Port 5173 is no longer shared.",
-          "⚠ tailscale: this machine drops off Tailscale in 10 days; run \`dot renew\`",
+          "⚠ tailscale: this machine drops off Tailscale in 10 days; run \`hangar renew\`",
         ]
       `);
       expect(errors).toMatchInlineSnapshot(`

@@ -53,7 +53,7 @@ export const makeCatalog = Effect.gen(function* () {
   const path = yield* Path.Path;
   const machine = yield* Machine;
   const shell = yield* Shell;
-  const cache = machine.at("~/.cache/dot/casks.json");
+  const cache = machine.at("~/.cache/hangar/casks.json");
 
   const age = Effect.gen(function* () {
     const at = changedAt(yield* fs.stat(cache));

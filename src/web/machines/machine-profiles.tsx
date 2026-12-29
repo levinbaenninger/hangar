@@ -4,10 +4,10 @@ import { For } from "solid-js";
 import { profileTitle } from "../../shared/domain.ts";
 import { ToggleButton } from "../components/toggle-button.tsx";
 import { useChange } from "../state/change.ts";
-import { DotClient } from "../state/client.ts";
+import { HangarClient } from "../state/client.ts";
 import { overviewKeys, profilesAtom } from "../state/overview.ts";
 
-const saveProfilesAtom = DotClient.mutation("UseProfiles");
+const saveProfilesAtom = HangarClient.mutation("UseProfiles");
 
 /** What this machine is for. It can be several things at once. */
 export const MachineProfiles = () => {

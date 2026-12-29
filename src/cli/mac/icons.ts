@@ -9,14 +9,14 @@ import { Apps } from "./apps.ts";
 /** Twice the size the page shows them at. */
 const pixels = 72;
 
-/** Pictures of the installed Mac apps, kept in ~/.cache/dot/icons. */
+/** Pictures of the installed Mac apps, kept in ~/.cache/hangar/icons. */
 export class Icons extends Context.Service<
   Icons,
   {
     /** Data URLs by item id. Apps without a readable icon are left out. */
     readonly all: Effect.Effect<Readonly<Record<string, string>>, Unreadable>;
   }
->()("dot/cli/Icons") {
+>()("hangar/cli/Icons") {
   static readonly layer = Layer.effect(
     Icons,
     Effect.gen(function* () {
@@ -25,7 +25,7 @@ export class Icons extends Context.Service<
       const machine = yield* Machine;
       const path = yield* Path.Path;
       const shell = yield* Shell;
-      const cache = machine.at("~/.cache/dot/icons");
+      const cache = machine.at("~/.cache/hangar/icons");
 
       const convert = Effect.fnUntraced(function* (app: string, png: string) {
         const plist = path.join(app, "Contents/Info.plist");

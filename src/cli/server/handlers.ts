@@ -1,7 +1,7 @@
 import { Effect, Ref, Schedule, Stream } from "effect";
 
 import type { Task } from "../../shared/domain.ts";
-import { DotError, DotRpcs } from "../../shared/rpc.ts";
+import { HangarError, HangarRpcs } from "../../shared/rpc.ts";
 import { Changes } from "../changes.ts";
 import { Contents } from "../contents.ts";
 import { Inventory } from "../inventory.ts";
@@ -16,15 +16,17 @@ import { asEvents } from "../system/tasks.ts";
 import type { Unreadable } from "../system/unreadable.ts";
 import { Visitors } from "./visitors.ts";
 
-const readable = <A, R>(effect: Effect.Effect<A, DotError | Unreadable, R>) =>
+const readable = <A, R>(
+  effect: Effect.Effect<A, HangarError | Unreadable, R>
+) =>
   effect.pipe(
     Effect.catchTag("Unreadable", (error) =>
-      Effect.fail(new DotError({ message: error.message }))
+      Effect.fail(new HangarError({ message: error.message }))
     )
   );
 
 /** Answers the page. */
-export const handlers = DotRpcs.toLayer(
+export const handlers = HangarRpcs.toLayer(
   Effect.gen(function* () {
     const changes = yield* Changes;
     const contents = yield* Contents;
@@ -56,12 +58,12 @@ export const handlers = DotRpcs.toLayer(
       }
     };
 
-    return DotRpcs.of({
+    return HangarRpcs.of({
       Assign: ({ item: { kind, name }, profile }) =>
         kind === "app" || kind === "tool"
           ? readable(lists.assign(kind, name, profile))
           : Effect.fail(
-              new DotError({ message: `${name} can't have a profile.` })
+              new HangarError({ message: `${name} can't have a profile.` })
             ),
       Icons: () => readable(icons.all),
       Ignore: (item) => readable(inventory.ignore(item)),
@@ -91,13 +93,15 @@ export const handlers = DotRpcs.toLayer(
             );
             return wasWorking
               ? Stream.fail(
-                  new DotError({ message: "Something else is still running." })
+                  new HangarError({
+                    message: "Something else is still running.",
+                  })
                 )
               : perform(task).pipe(
                   Stream.mapError((error) =>
                     error._tag === "NotAllowed"
                       ? error
-                      : new DotError({ message: error.message })
+                      : new HangarError({ message: error.message })
                   )
                 );
           })

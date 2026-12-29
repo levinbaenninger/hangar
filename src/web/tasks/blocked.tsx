@@ -9,9 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../components/ui/dialog.tsx";
-import { DotClient } from "../state/client.ts";
+import { HangarClient } from "../state/client.ts";
 
-const openPermissionsAtom = DotClient.mutation("OpenPermissions");
+const openPermissionsAtom = HangarClient.mutation("OpenPermissions");
 
 /** What to do when macOS keeps Homebrew from changing an app. */
 export const Blocked = (props: {

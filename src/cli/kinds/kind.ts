@@ -37,7 +37,7 @@ export interface KindRules {
    * `find` says it all.
    */
   readonly present?: Effect.Effect<readonly string[], Unreadable>;
-  /** The line that puts it on its list, or why dot can't write one. */
+  /** The line that puts it on its list, or why Hangar can't write one. */
   readonly keepLine: (
     name: string
   ) => Effect.Effect<ListLine | string, Unreadable>;

@@ -13,7 +13,7 @@ import { makeTool } from "./tool.ts";
 export class Kinds extends Context.Service<
   Kinds,
   Readonly<Record<Kind, KindRules>>
->()("dot/cli/Kinds") {
+>()("hangar/cli/Kinds") {
   static readonly layer = Layer.effect(
     Kinds,
     Effect.all({

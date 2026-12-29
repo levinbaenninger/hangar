@@ -1,5 +1,5 @@
 {
-  "name": "dot",
+  "name": "hangar",
   "version": "2.0.0",
   "private": true,
   "description": "Shows what is on this machine, and what should be.",
@@ -8,9 +8,9 @@
     "build": "vp build && vp pack",
     "check": "effect-tsgo vp check && vp test run",
     "demo": "vp run build && node scripts/demo.ts",
-    "deploy": "vp run build && mkdir -p $HOME/.local/share/dot $HOME/.local/bin && cp dist/dot.mjs dist/dot.html $HOME/.local/share/dot/ && cp bin/dot $HOME/.local/bin/dot",
+    "deploy": "vp run build && mkdir -p $HOME/.local/share/hangar $HOME/.local/bin && cp dist/hangar.mjs dist/hangar.html $HOME/.local/share/hangar/ && cp bin/hangar $HOME/.local/bin/hangar",
     "prepare": "effect-tsgo patch --oxlint --tsrs",
-    "start": "vp run build && node dist/dot.mjs open",
+    "start": "vp run build && node dist/hangar.mjs open",
     "sandbox": "vp run build && scripts/sandbox.sh"
   },
   "dependencies": {

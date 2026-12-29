@@ -47,7 +47,7 @@ export class Shell extends Context.Service<
     readonly lines: (...command: Command) => Stream.Stream<string | boolean>;
     readonly which: (program: string) => Effect.Effect<Option.Option<string>>;
   }
->()("dot/cli/Shell") {
+>()("hangar/cli/Shell") {
   static readonly layer = Layer.effect(
     Shell,
     Effect.gen(function* () {

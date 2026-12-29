@@ -11,7 +11,7 @@ export class Visitors extends Context.Service<
     readonly leave: Effect.Effect<void>;
     readonly allGone: Effect.Effect<void>;
   }
->()("dot/cli/Visitors") {
+>()("hangar/cli/Visitors") {
   static readonly layer = Layer.effect(
     Visitors,
     Effect.gen(function* () {

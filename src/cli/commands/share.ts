@@ -25,7 +25,7 @@ export const share = Command.make(
       input.https ? "https" : "http"
     );
     yield* Console.log(
-      `${url}\nYour other machines can open this now, also after a restart. Stop with: dot unshare ${input.port}`
+      `${url}\nYour other machines can open this now, also after a restart. Stop with: hangar unshare ${input.port}`
     );
   })
 ).pipe(

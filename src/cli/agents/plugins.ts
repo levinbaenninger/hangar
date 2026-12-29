@@ -55,7 +55,7 @@ export class Plugins extends Context.Service<
     ) => Effect.Effect<string, Unreadable>;
     readonly skills: Effect.Effect<readonly BundledSkill[], Unreadable>;
   }
->()("dot/cli/Plugins") {
+>()("hangar/cli/Plugins") {
   static readonly layer = Layer.effect(
     Plugins,
     Effect.gen(function* () {

@@ -2,7 +2,7 @@ import { Atom } from "effect/reactivity";
 
 import type { Overview } from "../../shared/domain.ts";
 import { toGroups } from "../../shared/groups.ts";
-import { DotClient } from "./client.ts";
+import { HangarClient } from "./client.ts";
 import { pageOf, toEntries } from "./entries.ts";
 import type { Decisions, Entry } from "./entries.ts";
 import type { Page } from "./pages.ts";
@@ -25,7 +25,7 @@ const returnsAtom = Atom.readable((get) => {
   return count;
 });
 
-export const overviewAtom = DotClient.query("Overview", undefined, {
+export const overviewAtom = HangarClient.query("Overview", undefined, {
   reactivityKeys: overviewKeys,
 }).pipe(
   // An agent or a terminal may have changed something in the meantime.
@@ -34,7 +34,7 @@ export const overviewAtom = DotClient.query("Overview", undefined, {
 );
 
 export const iconsAtom = Atom.map(
-  DotClient.query("Icons", undefined, { reactivityKeys: overviewKeys }).pipe(
+  HangarClient.query("Icons", undefined, { reactivityKeys: overviewKeys }).pipe(
     Atom.makeRefreshOnSignal(returnsAtom),
     Atom.keepAlive
   ),

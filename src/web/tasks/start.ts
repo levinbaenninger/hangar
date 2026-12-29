@@ -3,7 +3,7 @@ import { Effect, Stream } from "effect";
 import { Atom } from "effect/reactivity";
 
 import type { Task } from "../../shared/domain.ts";
-import { DotClient } from "../state/client.ts";
+import { HangarClient } from "../state/client.ts";
 import { networkKeys } from "../state/network.ts";
 import { overviewKeys } from "../state/overview.ts";
 import { addToLog, emptyLog } from "./log.ts";
@@ -15,11 +15,13 @@ export const planAtom = Atom.make<Plan | undefined>(undefined).pipe(
 );
 
 /** Runs a task and collects what it says. */
-export const taskAtom = DotClient.runtime
+export const taskAtom = HangarClient.runtime
   .fn(
     (task: Task) =>
       Stream.unwrap(
-        DotClient.use((client) => Effect.succeed(client("Perform", { task })))
+        HangarClient.use((client) =>
+          Effect.succeed(client("Perform", { task }))
+        )
       ).pipe(Stream.scan(() => emptyLog, addToLog)),
     { reactivityKeys: [...overviewKeys, ...networkKeys] }
   )

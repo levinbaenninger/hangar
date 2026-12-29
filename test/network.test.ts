@@ -115,7 +115,7 @@ describe("sharing a port", () => {
         network.stopSharing(443)
       ).pipe(Effect.provide(machine.layer), Effect.flip);
 
-      expect(error.message).toContain("was not shared by dot");
+      expect(error.message).toContain("was not shared by Hangar");
       expect(yield* Ref.get(machine.ran)).toStrictEqual([]);
     }).pipe(Effect.provide(NodeServices.layer))
   );
@@ -179,7 +179,7 @@ describe("the Tailscale key", () => {
       ]);
 
       yield* machine.write(
-        "~/.cache/dot/key-expiry.json",
+        "~/.cache/hangar/key-expiry.json",
         JSON.stringify({ checkedAt: 86_400_000, expiry: null })
       );
 

@@ -10,7 +10,7 @@ import type {
   Section,
   TrackedFile,
 } from "../shared/domain.ts";
-import { DotError } from "../shared/rpc.ts";
+import { HangarError } from "../shared/rpc.ts";
 import type { Notes } from "./kinds/kind.ts";
 import { Kinds } from "./kinds/kinds.ts";
 import { removalOf, stateOf } from "./kinds/state.ts";
@@ -36,12 +36,12 @@ export class Inventory extends Context.Service<
     /** Puts an installed item on its list and says which line that was. */
     readonly keep: (
       item: ItemKey
-    ) => Effect.Effect<ListLine, DotError | Unreadable>;
+    ) => Effect.Effect<ListLine, HangarError | Unreadable>;
     readonly ignore: (
       item: ItemKey
-    ) => Effect.Effect<ListLine, DotError | Unreadable>;
+    ) => Effect.Effect<ListLine, HangarError | Unreadable>;
   }
->()("dot/cli/Inventory") {
+>()("hangar/cli/Inventory") {
   static readonly layer = Layer.effect(
     Inventory,
     Effect.gen(function* () {
@@ -206,13 +206,13 @@ export class Inventory extends Context.Service<
         const { ignore: ignored } = yield* lists.agents;
         const { installed, wanted } = yield* kinds[kind].find;
         if (!(name in installed) || name in wanted || name in ignored) {
-          return yield* new DotError({
+          return yield* new HangarError({
             message: `${name} is no longer waiting for a decision.`,
           });
         }
         const profile = (yield* lists.limits).get(listedId(target))?.profile;
         if (typeof profile === "string") {
-          return yield* new DotError({
+          return yield* new HangarError({
             message: `${name} is on the list for ${profile} already.`,
           });
         }
@@ -222,7 +222,7 @@ export class Inventory extends Context.Service<
         yield* undecided(target);
         const line = yield* kinds[target.kind].keepLine(target.name);
         if (typeof line === "string") {
-          return yield* new DotError({ message: `${target.name}: ${line}` });
+          return yield* new HangarError({ message: `${target.name}: ${line}` });
         }
         yield* lists.write(line);
         return line;

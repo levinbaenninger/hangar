@@ -100,7 +100,7 @@ export const headingsOf = (
       .filter((entry) => entry.kind === kind)
       .map(({ heading, name }) => [
         shortName(name),
-        // `dot add` puts everything under one heading, which says nothing.
+        // `hangar add` puts everything under one heading, which says nothing.
         heading.startsWith("Added with") ? "" : heading,
       ])
   );
@@ -132,7 +132,7 @@ export const dropFromBrewfile = (
 
 /** What the Brewfile needs for a line that ends with `if profile?("work")`. */
 const profileMethod = `# A line that ends with \`if profile?("work")\` is only for machines with that
-# profile. \`dot profile\` shows and sets the profiles of a machine.
+# profile. \`hangar profile\` shows and sets the profiles of a machine.
 def profile?(name)
   file = File.expand_path("~/.config/dotfiles/profiles")
   File.exist?(file) && File.read(file).split.include?(name)

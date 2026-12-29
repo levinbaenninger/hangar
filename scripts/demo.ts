@@ -20,9 +20,14 @@ import type {
   NetworkOverview,
   Overview,
 } from "../src/shared/domain.ts";
-import { DotError, DotRpcs, leavePath, rpcPath } from "../src/shared/rpc.ts";
+import {
+  HangarError,
+  HangarRpcs,
+  leavePath,
+  rpcPath,
+} from "../src/shared/rpc.ts";
 
-const port = Number(process.env.DOT_PORT ?? 4749);
+const port = Number(process.env.HANGAR_PORT ?? 4749);
 const now = Date.now();
 const day = 86_400_000;
 
@@ -243,18 +248,18 @@ const network: NetworkOverview = {
 };
 
 const pretend = Effect.fail(
-  new DotError({ message: "This is a demo, so nothing happens." })
+  new HangarError({ message: "This is a demo, so nothing happens." })
 );
 
 /** Keep, Ignore and Undo work, but only on the made-up items. */
-const handlers = DotRpcs.toLayer(
+const handlers = HangarRpcs.toLayer(
   Effect.gen(function* () {
     const states = yield* Ref.make<Readonly<Record<string, ItemState>>>({});
     const decide = (item: ItemKey, state: ItemState) =>
       Ref.update(states, (all) => ({ ...all, [itemId(item)]: state })).pipe(
         Effect.as(new ListLine({ file: "Brewfile", line: itemId(item) }))
       );
-    return DotRpcs.of({
+    return HangarRpcs.of({
       Assign: () => pretend,
       Icons: () => Effect.succeed({}),
       Ignore: (item) => decide(item, "ignored"),
@@ -295,7 +300,7 @@ const handlers = DotRpcs.toLayer(
 const page = HttpRouter.add(
   "GET",
   "/*",
-  FileSystem.FileSystem.use((fs) => fs.readFileString("dist/dot.html")).pipe(
+  FileSystem.FileSystem.use((fs) => fs.readFileString("dist/hangar.html")).pipe(
     Effect.map((text) =>
       HttpServerResponse.text(text, { contentType: "text/html; charset=utf-8" })
     )
@@ -307,7 +312,7 @@ const leave = HttpRouter.add(
   Effect.succeed(HttpServerResponse.empty())
 );
 const rpc = RpcServer.layerHttp({
-  group: DotRpcs,
+  group: HangarRpcs,
   path: rpcPath,
   protocol: "http",
 }).pipe(Layer.provide(handlers), Layer.provide(RpcSerialization.layerNdjson));

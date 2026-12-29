@@ -60,13 +60,13 @@ export default defineConfig({
   build: {
     emptyOutDir: false,
     outDir: "../../dist",
-    rolldownOptions: { input: "src/web/dot.html" },
+    rolldownOptions: { input: "src/web/hangar.html" },
   },
   test: { dir: "test", environment: "node", root: "." },
   pack: {
     clean: false,
     deps: { alwaysBundle: [/./u] },
-    entry: { dot: "src/cli/main.ts" },
+    entry: { hangar: "src/cli/main.ts" },
     format: "esm",
     minify: true,
     outDir: "dist",

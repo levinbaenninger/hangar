@@ -26,7 +26,7 @@ export class Sync extends Context.Service<
     /** Reasons why it is not. Empty when all is well. */
     readonly problems: Effect.Effect<readonly string[]>;
   }
->()("dot/cli/Sync") {
+>()("hangar/cli/Sync") {
   static readonly layer = Layer.effect(
     Sync,
     Effect.gen(function* () {

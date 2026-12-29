@@ -22,7 +22,7 @@ export class Apps extends Context.Service<
     /** Where the apps are: `app zed` for a cask, `other Zed` for the rest. */
     readonly paths: Effect.Effect<Readonly<Record<string, string>>, Unreadable>;
   }
->()("dot/cli/Apps") {
+>()("hangar/cli/Apps") {
   static readonly layer = Layer.effect(
     Apps,
     Effect.gen(function* () {

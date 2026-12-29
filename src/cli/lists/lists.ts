@@ -70,7 +70,7 @@ const merged = <A>(
   Object.fromEntries(all.flatMap((one) => Object.entries(one)));
 
 const sharesHeader = `# Ports that other machines may open through Tailscale, by machine.
-# \`dot share PORT\` adds one, \`dot apply\` brings them back.
+# \`hangar share PORT\` adds one, \`hangar apply\` brings them back.
 `;
 
 /** The files in ~/.config/mise that say what should be on this machine. */
@@ -115,7 +115,7 @@ export class Lists extends Context.Service<
       profiles: readonly string[]
     ) => Effect.Effect<void, Unreadable>;
   }
->()("dot/cli/Lists") {
+>()("hangar/cli/Lists") {
   static readonly layer = Layer.effect(
     Lists,
     Effect.gen(function* () {

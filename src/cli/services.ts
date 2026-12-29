@@ -15,7 +15,7 @@ import { Network } from "./network/network.ts";
 import { Setup } from "./setup.ts";
 import { Sync } from "./sync.ts";
 
-/** All that dot knows and does. Each layer builds on the ones below it. */
+/** All that Hangar knows and does. Each layer builds on the ones below it. */
 export const services = Layer.mergeAll(
   Changes.layer,
   Contents.layer,

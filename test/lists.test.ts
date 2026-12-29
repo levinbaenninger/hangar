@@ -63,7 +63,7 @@ if OS.mac?
   cask "fzf"
 end
 
-# Added with \`dot add\`
+# Added with \`hangar add\`
 cask "someone/tap/hex" if OS.mac?
 `;
 

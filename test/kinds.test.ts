@@ -18,7 +18,7 @@ if OS.mac?
   cask "someone/tap/hex" if profile?("work")
 end
 
-# Added with \`dot add\`
+# Added with \`hangar add\`
 cask "figma" if OS.linux?
 cask "figma" if profile?("work")
 brew "jq" if OS.linux?

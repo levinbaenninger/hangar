@@ -52,7 +52,7 @@ const want = Effect.fnUntraced(function* (machine: Machine) {
   yield* machine.write(`${lists}/shares.toml`, '[mac]\n8080 = "http"\n');
 });
 
-describe("dot apply", () => {
+describe("hangar apply", () => {
   it.effect("installs everything that is missing, in this order", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
@@ -141,7 +141,7 @@ describe("a machine without mise and Codex", () => {
   );
 });
 
-describe("dot apply and dot update without any lists", () => {
+describe("hangar apply and hangar update without any lists", () => {
   it.effect("installs and updates nothing", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine({ without: ["claude"] });
@@ -154,7 +154,7 @@ describe("dot apply and dot update without any lists", () => {
   );
 });
 
-describe("dot update", () => {
+describe("hangar update", () => {
   it.effect("updates what no other program updates", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
@@ -173,20 +173,20 @@ describe("dot update", () => {
   );
 
   it.effect(
-    "updates dot where its source is, then runs the user's script",
+    "updates Hangar where its source is, then runs the user's script",
     () =>
       Effect.gen(function* () {
         const machine = yield* makeMachine();
-        yield* machine.write("~/.local/share/dot/source/package.json", "{}");
+        yield* machine.write("~/.local/share/hangar/source/package.json", "{}");
         yield* machine.write("~/.config/mise/hooks/after-update", "#!/bin/sh");
         yield* update(machine);
 
         expect(yield* machine.commands).toMatchInlineSnapshot(`
         [
           "npx -y skills@latest update --global --yes",
-          "git -C ~/.local/share/dot/source pull --ff-only",
-          "vp -C ~/.local/share/dot/source install",
-          "vp -C ~/.local/share/dot/source run deploy",
+          "git -C ~/.local/share/hangar/source pull --ff-only",
+          "vp -C ~/.local/share/hangar/source install",
+          "vp -C ~/.local/share/hangar/source run deploy",
           "~/.config/mise/hooks/after-update",
         ]
       `);

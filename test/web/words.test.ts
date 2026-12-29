@@ -158,7 +158,7 @@ describe("tasks", () => {
       item({ kind: "tool", name: "a/tap/jq", remove: "uninstall" }),
     ];
 
-    expect(removePlan([tool]).terminal).toBe("dot remove jq");
+    expect(removePlan([tool]).terminal).toBe("hangar remove jq");
     expect(removePlan([app, tool]).terminal).toBeNull();
   });
 

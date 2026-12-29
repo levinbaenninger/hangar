@@ -22,7 +22,7 @@ import type { Run } from "./system/tasks.ts";
 import { unreadable } from "./system/unreadable.ts";
 import type { Unreadable } from "./system/unreadable.ts";
 
-/** One part of `dot apply` or `dot update`. A command that fails stops nothing. */
+/** One part of `hangar apply` or `hangar update`. A command that fails stops nothing. */
 type Step = (run: Run) => Effect.Effect<void, Unreadable>;
 
 /** Installs what is missing. It never uninstalls anything. */
@@ -34,7 +34,7 @@ export class Setup extends Context.Service<
     /** Runs `apply` without a terminal and reports what happens. */
     readonly events: Stream.Stream<TaskEvent, Unreadable>;
   }
->()("dot/cli/Setup") {
+>()("hangar/cli/Setup") {
   static readonly layer = Layer.effect(
     Setup,
     Effect.gen(function* () {
@@ -240,9 +240,9 @@ export class Setup extends Context.Service<
         }
       });
 
-      /** Only machines that got dot from its launcher have its source. */
-      const updateDot: Step = Effect.fnUntraced(function* (run) {
-        const source = machine.at("~/.local/share/dot/source");
+      /** Only machines that got Hangar from its launcher have its source. */
+      const updateHangar: Step = Effect.fnUntraced(function* (run) {
+        const source = machine.at("~/.local/share/hangar/source");
         if (
           (yield* isThere(fs, source)) &&
           (yield* run("git", "-C", source, "pull", "--ff-only")) &&
@@ -276,7 +276,7 @@ export class Setup extends Context.Service<
         if (Object.keys(agents.npm).length > 0) {
           yield* run("vp", "update", "-g");
         }
-        yield* updateDot(run);
+        yield* updateHangar(run);
         yield* runOwn("after-update")(run);
       });
 

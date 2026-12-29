@@ -3,7 +3,7 @@ import { For, Loading, Show, createMemo } from "solid-js";
 import { CopyButton } from "../components/terminal-command.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { usePanel } from "../state/address.ts";
-import { DotClient } from "../state/client.ts";
+import { HangarClient } from "../state/client.ts";
 import { useSettled } from "../state/results.ts";
 import type { Target } from "./facts.ts";
 import { toLines } from "./highlight.ts";
@@ -33,7 +33,7 @@ const FilePicker = (props: {
 const Text = (props: { readonly target: Target }) => {
   const panel = usePanel();
   const contents = useSettled(() =>
-    DotClient.query("Read", {
+    HangarClient.query("Read", {
       name: props.target.name,
       path: panel.file(),
       type: props.target.type,

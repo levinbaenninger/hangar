@@ -3,17 +3,17 @@ import { Atom } from "effect/reactivity";
 
 import { toast } from "../components/ui/toast.tsx";
 import { useChange } from "./change.ts";
-import { DotClient } from "./client.ts";
+import { HangarClient } from "./client.ts";
 
 /** Calls that change what is shared name these keys, so it is loaded again. */
 export const networkKeys = ["network"];
 
-export const networkAtom = DotClient.query("Network", undefined, {
+export const networkAtom = HangarClient.query("Network", undefined, {
   reactivityKeys: networkKeys,
 }).pipe(Atom.keepAlive);
 
-const shareAtom = DotClient.mutation("SharePort");
-const stopSharingAtom = DotClient.mutation("StopSharing");
+const shareAtom = HangarClient.mutation("SharePort");
+const stopSharingAtom = HangarClient.mutation("StopSharing");
 
 /** Shares ports of this machine, and says how it went. */
 export const useSharing = () => {

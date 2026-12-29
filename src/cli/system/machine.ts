@@ -20,7 +20,7 @@ const windowsPrograms = {
 
 /**
  * WSL starts Windows programs through a socket. The one a terminal hands down
- * stops working some time after that terminal closes, but dot's server lives on.
+ * stops working some time after that terminal closes, but Hangar's server lives on.
  * This one belongs to WSL itself.
  */
 const wslSocket = "/run/WSL/1_interop";
@@ -35,11 +35,11 @@ export class Machine extends Context.Service<
     readonly appFolders: { readonly own: string; readonly shared: string };
     readonly host: string;
     /**
-     * The bundle ID of the app dot was started from, such as a terminal. macOS
-     * gives dot the permissions of that app. Empty when nothing says.
+     * The bundle ID of the app Hangar was started from, such as a terminal. macOS
+     * gives Hangar the permissions of that app. Empty when nothing says.
      */
     readonly startedBy: string;
-    /** Folders to search for programs, also when dot starts without a login shell. */
+    /** Folders to search for programs, also when Hangar starts without a login shell. */
     readonly bins: readonly string[];
     /** The socket that starts Windows programs from WSL. Empty elsewhere. */
     readonly interop: string;
@@ -48,7 +48,7 @@ export class Machine extends Context.Service<
     /** An absolute path from one that may start with `~/`. */
     readonly at: (path: string) => string;
   }
->()("dot/cli/Machine") {
+>()("hangar/cli/Machine") {
   static readonly layer = Layer.effect(
     Machine,
     Effect.gen(function* () {

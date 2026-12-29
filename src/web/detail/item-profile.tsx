@@ -5,10 +5,10 @@ import { profileTitle } from "../../shared/domain.ts";
 import type { Item } from "../../shared/domain.ts";
 import { ToggleButton } from "../components/toggle-button.tsx";
 import { useChange } from "../state/change.ts";
-import { DotClient } from "../state/client.ts";
+import { HangarClient } from "../state/client.ts";
 import { overviewKeys, profilesAtom } from "../state/overview.ts";
 
-const assignAtom = DotClient.mutation("Assign");
+const assignAtom = HangarClient.mutation("Assign");
 
 /** Which machines an app or tool is for. */
 export const ItemProfile = (props: { readonly item: Item }) => {

@@ -19,9 +19,9 @@ const mise = (...args: readonly string[]) =>
   );
 
 /** The command with all it can do, in the order of its help. */
-export const dot = Command.make("dot", {}, () => show).pipe(
+export const hangar = Command.make("hangar", {}, () => show).pipe(
   Command.withDescription(
-    "Shows what is on this machine, and what should be. The lists are in ~/.config/mise: Brewfile, agents.toml and agents/mcp.toml. Only `dot remove` uninstalls something."
+    "Shows what is on this machine, and what should be. The lists are in ~/.config/mise: Brewfile, agents.toml and agents/mcp.toml. Only `hangar remove` uninstalls something."
   ),
   Command.withSubcommands([
     Command.make(
@@ -37,7 +37,7 @@ export const dot = Command.make("dot", {}, () => show).pipe(
       Command.withDescription("Show everything on a page and decide there")
     ),
     Command.make("serve", {}, () => serve).pipe(
-      Command.withDescription("Run the server behind dot open"),
+      Command.withDescription("Run the server behind hangar open"),
       Command.unlisted
     ),
     list,

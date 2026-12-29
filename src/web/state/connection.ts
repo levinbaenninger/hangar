@@ -2,7 +2,7 @@ import { Effect, Stream } from "effect";
 import { Atom } from "effect/reactivity";
 
 import { leavePath, tokenHeader } from "../../shared/rpc.ts";
-import { DotClient, token } from "./client.ts";
+import { HangarClient, token } from "./client.ts";
 import { latest } from "./results.ts";
 
 interface Connection {
@@ -15,7 +15,7 @@ interface Connection {
 const reloadIfRestarted = Effect.tryPromise(async () => {
   const response = await fetch("/");
   const page = await response.text();
-  if (page.includes('name="dot-token"') && !page.includes(token)) {
+  if (page.includes('name="hangar-token"') && !page.includes(token)) {
     location.reload();
   }
 }).pipe(Effect.ignore);
@@ -24,10 +24,10 @@ const reloadIfRestarted = Effect.tryPromise(async () => {
  * Tells the server that a page is open, and hears about the files. After a lost
  * connection it tries again for as long as the page is open.
  */
-export const connectionAtom = DotClient.runtime
+export const connectionAtom = HangarClient.runtime
   .atom(
     Stream.unwrap(
-      DotClient.use((client) =>
+      HangarClient.use((client) =>
         Effect.succeed(client("SyncProblems", undefined))
       )
     ).pipe(

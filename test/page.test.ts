@@ -26,7 +26,7 @@ const send = Effect.fnUntraced(function* (
 
 const host = "127.0.0.1:4000";
 
-describe("only the page itself may talk to dot", () => {
+describe("only the page itself may talk to Hangar", () => {
   it.effect.each([
     ["the page", "/", { host }, 200],
     ["a page further in", "/skills?open=x", { host }, 200],

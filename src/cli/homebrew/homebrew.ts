@@ -59,7 +59,7 @@ export class Homebrew extends Context.Service<
       kind: BrewfileKind
     ) => Effect.Effect<readonly string[], Unreadable>;
   }
->()("dot/cli/Homebrew") {
+>()("hangar/cli/Homebrew") {
   static readonly layer = Layer.effect(
     Homebrew,
     Effect.gen(function* () {

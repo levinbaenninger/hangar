@@ -55,7 +55,7 @@ export class Skills extends Context.Service<
     readonly folders: (name: string) => readonly string[];
     readonly describe: (folders: readonly string[]) => Effect.Effect<string>;
   }
->()("dot/cli/Skills") {
+>()("hangar/cli/Skills") {
   static readonly layer = Layer.effect(
     Skills,
     Effect.gen(function* () {

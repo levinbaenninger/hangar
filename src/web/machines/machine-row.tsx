@@ -51,7 +51,7 @@ export const MachineRow = (props: {
               </a>
             }
           >
-            <TerminalCommand text="dot renew" />
+            <TerminalCommand text="hangar renew" />
           </Show>
         </div>
       </Show>

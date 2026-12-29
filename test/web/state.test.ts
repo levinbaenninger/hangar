@@ -30,7 +30,7 @@ describe("keeping a group", () => {
   const skill = item({ keep: "Comes with an app", kind: "skill", name: "hex" });
   const other = item({ keep: "Comes with an app", kind: "skill", name: "rex" });
 
-  it("ignores what dot can't install itself, and says so", () => {
+  it("ignores what Hangar can't install itself, and says so", () => {
     expect(sortByChoice([app, other], [app, other], "keep")).toStrictEqual({
       ignored: [other],
       kept: [app],

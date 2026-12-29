@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect";
 
 import { itemId } from "../shared/domain.ts";
 import type { Item, ItemKey, Kind } from "../shared/domain.ts";
-import { DotError } from "../shared/rpc.ts";
+import { HangarError } from "../shared/rpc.ts";
 import type { NotAllowed } from "../shared/rpc.ts";
 import { Homebrew } from "./homebrew/homebrew.ts";
 import { Inventory } from "./inventory.ts";
@@ -13,7 +13,7 @@ import { Permission } from "./mac/permission.ts";
 import type { Run } from "./system/tasks.ts";
 import type { Unreadable } from "./system/unreadable.ts";
 
-type Failure = DotError | NotAllowed | Unreadable;
+type Failure = HangarError | NotAllowed | Unreadable;
 
 /** What Homebrew needs to hear when an app is there already. */
 const flags = {
@@ -37,7 +37,7 @@ export class Changes extends Context.Service<
       run: Run
     ) => Effect.Effect<void, Failure>;
   }
->()("dot/cli/Changes") {
+>()("hangar/cli/Changes") {
   static readonly layer = Layer.effect(
     Changes,
     Effect.gen(function* () {
@@ -48,7 +48,7 @@ export class Changes extends Context.Service<
       const lists = yield* Lists;
       const permission = yield* Permission;
 
-      /** Only what dot itself found, so nothing else ends up in a command. */
+      /** Only what Hangar itself found, so nothing else ends up in a command. */
       const known = Effect.fnUntraced(function* (keys: readonly ItemKey[]) {
         const all = new Map(
           (yield* inventory.items).map((item) => [itemId(item), item])
@@ -58,18 +58,18 @@ export class Changes extends Context.Service<
           Effect.fnUntraced(function* (key) {
             const item = all.get(itemId(key));
             if (!item) {
-              return yield* new DotError({
+              return yield* new HangarError({
                 message: `${key.name} is neither installed nor on a list.`,
               });
             }
             // Commands would take such a name for an option.
             if (key.name.startsWith("-")) {
-              return yield* new DotError({
+              return yield* new HangarError({
                 message: `${key.name} has to be removed by hand.`,
               });
             }
             if (item.remove === null) {
-              return yield* new DotError({
+              return yield* new HangarError({
                 message: `${key.name} came with something else. Remove that instead.`,
               });
             }
@@ -153,7 +153,7 @@ export class Changes extends Context.Service<
         }
         if (left.length > 0) {
           const names = left.map(({ name }) => name).join(", ");
-          return yield* new DotError({
+          return yield* new HangarError({
             message: `Still installed, and still on its list: ${names}.`,
           });
         }
@@ -169,12 +169,12 @@ export class Changes extends Context.Service<
           Effect.fnUntraced(function* (name) {
             const cask = others.find((app) => app.name === name)?.cask;
             if (!cask) {
-              return yield* new DotError({
+              return yield* new HangarError({
                 message: `Homebrew has no app that is surely ${name}.`,
               });
             }
             if (cask.hurdle !== null) {
-              return yield* new DotError({
+              return yield* new HangarError({
                 message: `${name}: ${cask.hurdle}`,
               });
             }
@@ -196,7 +196,7 @@ export class Changes extends Context.Service<
               inventory
                 .keep({ kind: "app", name: cask })
                 // It was on the list already, and is what the list asked for.
-                .pipe(Effect.catchTag("DotError", () => Effect.void))
+                .pipe(Effect.catchTag("HangarError", () => Effect.void))
             );
           }
         }

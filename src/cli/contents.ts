@@ -1,7 +1,7 @@
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 
 import type { Contents as FileContents, Readable } from "../shared/domain.ts";
-import { DotError } from "../shared/rpc.ts";
+import { HangarError } from "../shared/rpc.ts";
 import { makeDefinitions } from "./agents/definitions.ts";
 import { Plugins, bundledName } from "./agents/plugins.ts";
 import { Skills } from "./agents/skills.ts";
@@ -22,9 +22,9 @@ export class Contents extends Context.Service<
   {
     readonly read: (
       target: Readable
-    ) => Effect.Effect<FileContents, DotError | Unreadable>;
+    ) => Effect.Effect<FileContents, HangarError | Unreadable>;
   }
->()("dot/cli/Contents") {
+>()("hangar/cli/Contents") {
   static readonly layer = Layer.effect(
     Contents,
     Effect.gen(function* () {
@@ -126,7 +126,7 @@ export class Contents extends Context.Service<
 
       const read = Effect.fn("Contents.read")(
         function* (target: Readable) {
-          const gone = new DotError({
+          const gone = new HangarError({
             message: `${target.name} is not here any more.`,
           });
           const { name, path: wanted, type: kind } = target;
@@ -168,7 +168,7 @@ export class Contents extends Context.Service<
           } satisfies FileContents;
         },
         Effect.catchTag("PlatformError", (error) =>
-          Effect.fail(new DotError({ message: error.message }))
+          Effect.fail(new HangarError({ message: error.message }))
         )
       );
 

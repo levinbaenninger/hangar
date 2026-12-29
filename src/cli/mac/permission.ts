@@ -7,7 +7,7 @@ import type { Unreadable } from "../system/unreadable.ts";
 
 /**
  * macOS lets an app change other apps only when it has the permission "App
- * Management". What counts is the app dot was started from, not dot itself.
+ * Management". What counts is the app Hangar was started from, not Hangar itself.
  */
 export class Permission extends Context.Service<
   Permission,
@@ -18,7 +18,7 @@ export class Permission extends Context.Service<
     ) => Effect.Effect<void, NotAllowed>;
     readonly openSettings: Effect.Effect<void, Unreadable>;
   }
->()("dot/cli/Permission") {
+>()("hangar/cli/Permission") {
   static readonly layer = Layer.effect(
     Permission,
     Effect.gen(function* () {

@@ -6,12 +6,12 @@ import { toast } from "../components/ui/toast.tsx";
 import { messageOf } from "../format.ts";
 import { sortByChoice } from "./choices.ts";
 import type { Choice } from "./choices.ts";
-import { DotClient } from "./client.ts";
+import { HangarClient } from "./client.ts";
 import { decisionsAtom, itemsAtom, overviewKeys } from "./overview.ts";
 
-const keepAtom = DotClient.mutation("Keep");
-const ignoreAtom = DotClient.mutation("Ignore");
-const undoAtom = DotClient.mutation("Undo");
+const keepAtom = HangarClient.mutation("Keep");
+const ignoreAtom = HangarClient.mutation("Ignore");
+const undoAtom = HangarClient.mutation("Undo");
 
 /** Calls run one after the other: starting one would cancel the one before it. */
 let queue: Promise<void> = Promise.resolve();

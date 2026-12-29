@@ -1,7 +1,7 @@
 import { Clock, Console, Effect, FileSystem, Schema } from "effect";
 
 import { daysUntil } from "../../shared/domain.ts";
-import { DotError } from "../../shared/rpc.ts";
+import { HangarError } from "../../shared/rpc.ts";
 import { Machine } from "../system/machine.ts";
 import { Shell, describe } from "../system/shell.ts";
 import type { Command } from "../system/shell.ts";
@@ -22,7 +22,7 @@ export const makeKey = Effect.gen(function* () {
   const machine = yield* Machine;
   const shell = yield* Shell;
   const tailscale = yield* makeTailscale;
-  const file = machine.at("~/.cache/dot/key-expiry.json");
+  const file = machine.at("~/.cache/hangar/key-expiry.json");
 
   /** Every new terminal asks for this, and asking Tailscale takes half a second. */
   const expiry = Effect.gen(function* () {
@@ -36,7 +36,7 @@ export const makeKey = Effect.gen(function* () {
     const { keyExpiry } = (yield* tailscale.connection).self;
     const content = JSON.stringify({ checkedAt: now, expiry: keyExpiry });
     yield* fs
-      .makeDirectory(machine.at("~/.cache/dot"), { recursive: true })
+      .makeDirectory(machine.at("~/.cache/hangar"), { recursive: true })
       .pipe(Effect.andThen(fs.writeFileString(file, content)), Effect.ignore);
     return keyExpiry;
   });
@@ -45,12 +45,14 @@ export const makeKey = Effect.gen(function* () {
     const days = daysUntil(yield* expiry, yield* Clock.currentTimeMillis);
     return days > 14
       ? []
-      : [`this machine drops off Tailscale in ${days} days; run \`dot renew\``];
+      : [
+          `this machine drops off Tailscale in ${days} days; run \`hangar renew\``,
+        ];
   }).pipe(Effect.orElseSucceed((): readonly string[] => []));
 
   const renew = Effect.gen(function* () {
     if (process.env.SSH_CONNECTION !== undefined) {
-      return yield* new DotError({
+      return yield* new HangarError({
         message:
           "renewing cuts the connection, and with it this SSH session. Run it on the machine itself, or turn off key expiry at https://login.tailscale.com/admin/machines",
       });
@@ -80,7 +82,7 @@ export const makeKey = Effect.gen(function* () {
     // The next terminal should not warn about the old key.
     yield* fs.remove(file, { force: true }).pipe(Effect.ignore);
     if (!worked) {
-      return yield* new DotError({ message: "the key was not renewed" });
+      return yield* new HangarError({ message: "the key was not renewed" });
     }
   });
 
