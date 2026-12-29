@@ -35,3 +35,10 @@ export const addToLog = (log: TaskLog, event: TaskEvent): TaskLog => {
     }
   }
 };
+
+/** Whether a step failed because nobody could type a password. */
+export const needsPassword = ({ lines }: TaskLog) =>
+  lines.some(({ text }) => /(?:password|terminal) is required/u.test(text));
+
+export const failedSteps = ({ failed }: TaskLog) =>
+  failed.length === 1 ? "One step failed." : `${failed.length} steps failed.`;

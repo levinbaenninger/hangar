@@ -19,6 +19,7 @@ export interface Plan {
   /** Does the same in a terminal, where it can ask for a password. */
   readonly terminal: string | null;
 }
+
 const count = (items: readonly Item[], subject?: string) => {
   const [first] = items;
   if (items.length === 1 && first) {
