@@ -36,11 +36,7 @@ export const keyHint = ({ keyExpiry }: Peer) =>
     ? "The key never expires"
     : `The key expires ${dayAndMonth.format(keyExpiry)}`;
 
-export const aboutPeer = ({ isSelf, name, os }: Peer) => {
+export const aboutPeer = ({ isSelf, os }: Peer) => {
   const system = osNames[os] ?? os;
-  if (isSelf) {
-    return `${system}, this one`;
-  }
-  // The Rex app signs in to Tailscale as a device of its own.
-  return name.endsWith("-rex") ? `${system}, only for Rex` : system;
+  return isSelf ? `${system}, this one` : system;
 };
