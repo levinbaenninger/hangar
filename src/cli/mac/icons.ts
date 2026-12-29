@@ -1,8 +1,8 @@
 import { Context, Effect, FileSystem, Layer, Option, Path } from "effect";
 
-import { Inventory } from "./inventory.ts";
-import { Machine } from "./machine.ts";
-import { Shell, Unreadable } from "./shell.ts";
+import { Inventory } from "../inventory.ts";
+import { Machine } from "../system/machine.ts";
+import { Shell, Unreadable } from "../system/shell.ts";
 
 /** Twice the size the page shows them at. */
 const pixels = 72;

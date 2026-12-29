@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
-import { Network, parseSs, settingFlags } from "../src/cli/network.ts";
+import { Network, parseSs, settingFlags } from "../src/cli/network/network.ts";
 import { makeMachine } from "./fixture.ts";
 
 const shares = "~/.config/mise/shares.toml";

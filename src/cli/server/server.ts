@@ -26,27 +26,27 @@ import {
 } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
-import type { Task } from "../shared/domain.ts";
+import type { Task } from "../../shared/domain.ts";
 import {
   DotError,
   DotRpcs,
   leavePath,
   rpcPath,
   tokenHeader,
-} from "../shared/rpc.ts";
-import { Changes } from "./changes.ts";
-import { Contents } from "./contents.ts";
-import { Icons } from "./icons.ts";
-import { Inventory } from "./inventory.ts";
-import { Lists } from "./lists.ts";
-import { Machine } from "./machine.ts";
-import { Network } from "./network.ts";
-import { Permission } from "./permission.ts";
-import { Setup } from "./setup.ts";
-import { Shell } from "./shell.ts";
-import type { Unreadable } from "./shell.ts";
-import { Sync } from "./sync.ts";
-import { asEvents } from "./tasks.ts";
+} from "../../shared/rpc.ts";
+import { Changes } from "../changes.ts";
+import { Contents } from "../contents.ts";
+import { Inventory } from "../inventory.ts";
+import { Lists } from "../lists/lists.ts";
+import { Icons } from "../mac/icons.ts";
+import { Permission } from "../mac/permission.ts";
+import { Network } from "../network/network.ts";
+import { Setup } from "../setup.ts";
+import { Sync } from "../sync.ts";
+import { Machine } from "../system/machine.ts";
+import { Shell } from "../system/shell.ts";
+import type { Unreadable } from "../system/shell.ts";
+import { asEvents } from "../system/tasks.ts";
 
 const pageFile = fileURLToPath(new URL("dot.html", import.meta.url));
 export const tokenPlaceholder = "%DOT_TOKEN%";

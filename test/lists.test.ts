@@ -15,7 +15,7 @@ import {
   insertIntoTable,
   removeLine,
   Lists,
-} from "../src/cli/lists.ts";
+} from "../src/cli/lists/lists.ts";
 import { makeMachine } from "./fixture.ts";
 
 const text = `# Skills

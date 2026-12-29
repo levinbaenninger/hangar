@@ -16,13 +16,13 @@ import type {
 import { DotError } from "../shared/rpc.ts";
 import { Changes } from "./changes.ts";
 import { Inventory } from "./inventory.ts";
-import { Lists } from "./lists.ts";
-import { Network } from "./network.ts";
+import { Lists } from "./lists/lists.ts";
+import { Network } from "./network/network.ts";
 import { Setup } from "./setup.ts";
-import { Shell, describe } from "./shell.ts";
-import type { Unreadable } from "./shell.ts";
 import { Sync } from "./sync.ts";
-import type { Run } from "./tasks.ts";
+import { Shell, describe } from "./system/shell.ts";
+import type { Unreadable } from "./system/shell.ts";
+import type { Run } from "./system/tasks.ts";
 
 type Style = Parameters<typeof styleText>[0];
 const paint = (style: Style, text: string) =>

@@ -2,8 +2,8 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 
-import { Machine } from "../src/cli/machine.ts";
-import { Shell } from "../src/cli/shell.ts";
+import { Machine } from "../src/cli/system/machine.ts";
+import { Shell } from "../src/cli/system/shell.ts";
 
 const machine = Layer.succeed(
   Machine,

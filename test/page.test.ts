@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
-import { guard } from "../src/cli/page.ts";
+import { guard } from "../src/cli/server/server.ts";
 import { rpcPath, tokenHeader } from "../src/shared/rpc.ts";
 
 const send = Effect.fnUntraced(function* (

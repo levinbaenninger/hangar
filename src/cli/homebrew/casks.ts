@@ -9,9 +9,9 @@ import {
   Schema,
 } from "effect";
 
-import type { OtherApp } from "../shared/domain.ts";
-import { Machine } from "./machine.ts";
-import { Shell, Unreadable } from "./shell.ts";
+import type { OtherApp } from "../../shared/domain.ts";
+import { Machine } from "../system/machine.ts";
+import { Shell, Unreadable } from "../system/shell.ts";
 
 const Named = Schema.Union([
   Schema.String,

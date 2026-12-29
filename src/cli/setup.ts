@@ -3,12 +3,12 @@ import type { Stream } from "effect";
 
 import type { TaskEvent } from "../shared/domain.ts";
 import { Inventory, claudeServer } from "./inventory.ts";
-import { Lists, McpServer } from "./lists.ts";
-import { Machine } from "./machine.ts";
-import { Network } from "./network.ts";
-import { Shell, Unreadable } from "./shell.ts";
-import { asEvents } from "./tasks.ts";
-import type { Run } from "./tasks.ts";
+import { Lists, McpServer } from "./lists/lists.ts";
+import { Network } from "./network/network.ts";
+import { Machine } from "./system/machine.ts";
+import { Shell, Unreadable } from "./system/shell.ts";
+import { asEvents } from "./system/tasks.ts";
+import type { Run } from "./system/tasks.ts";
 
 const pstackRepo = "https://github.com/chhoumann/t3-pstack.git";
 

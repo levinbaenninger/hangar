@@ -2,18 +2,18 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Ref, Stream } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
-import { Casks } from "../src/cli/casks.ts";
+import { Skills } from "../src/cli/agents/skills.ts";
 import { Changes } from "../src/cli/changes.ts";
 import { Contents } from "../src/cli/contents.ts";
+import { Casks } from "../src/cli/homebrew/casks.ts";
 import { Inventory } from "../src/cli/inventory.ts";
-import { Lists } from "../src/cli/lists.ts";
-import { Machine } from "../src/cli/machine.ts";
-import { Network } from "../src/cli/network.ts";
-import { Permission } from "../src/cli/permission.ts";
+import { Lists } from "../src/cli/lists/lists.ts";
+import { Permission } from "../src/cli/mac/permission.ts";
+import { Network } from "../src/cli/network/network.ts";
 import { Setup } from "../src/cli/setup.ts";
-import { Shell, Unreadable, describe } from "../src/cli/shell.ts";
-import { Skills } from "../src/cli/skills.ts";
 import { Sync } from "../src/cli/sync.ts";
+import { Machine } from "../src/cli/system/machine.ts";
+import { Shell, Unreadable, describe } from "../src/cli/system/shell.ts";
 
 const brewfile = `# Languages
 brew "python" # runs things

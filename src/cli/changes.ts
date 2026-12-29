@@ -5,10 +5,10 @@ import type { Item, ItemKey, Kind } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
 import type { NotAllowed } from "../shared/rpc.ts";
 import { Inventory } from "./inventory.ts";
-import { Lists } from "./lists.ts";
-import { Permission } from "./permission.ts";
-import type { Command, Unreadable } from "./shell.ts";
-import type { Run } from "./tasks.ts";
+import { Lists } from "./lists/lists.ts";
+import { Permission } from "./mac/permission.ts";
+import type { Command, Unreadable } from "./system/shell.ts";
+import type { Run } from "./system/tasks.ts";
 
 type Failure = DotError | NotAllowed | Unreadable;
 

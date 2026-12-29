@@ -9,17 +9,17 @@ import {
   Schema,
 } from "effect";
 
-import { Protocol, daysUntil } from "../shared/domain.ts";
+import { Protocol, daysUntil } from "../../shared/domain.ts";
 import type {
   LocalPort,
   NetworkOverview,
   Peer,
   Share,
-} from "../shared/domain.ts";
-import { DotError } from "../shared/rpc.ts";
-import { Lists, shareLine } from "./lists.ts";
-import { Machine } from "./machine.ts";
-import { Shell, Unreadable } from "./shell.ts";
+} from "../../shared/domain.ts";
+import { DotError } from "../../shared/rpc.ts";
+import { Lists, shareLine } from "../lists/lists.ts";
+import { Machine } from "../system/machine.ts";
+import { Shell, Unreadable } from "../system/shell.ts";
 
 const Node = Schema.Struct({
   DNSName: Schema.String,

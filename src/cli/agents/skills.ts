@@ -1,8 +1,8 @@
 import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect";
 
-import { makeReadData } from "./data.ts";
-import { Machine } from "./machine.ts";
-import type { Unreadable } from "./shell.ts";
+import { makeReadData } from "../system/files.ts";
+import { Machine } from "../system/machine.ts";
+import type { Unreadable } from "../system/shell.ts";
 
 const SkillLock = Schema.Struct({
   skills: Schema.Record(

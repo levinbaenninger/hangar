@@ -1,6 +1,6 @@
 import { Effect, Queue, Ref, Stream } from "effect";
 
-import type { TaskEvent } from "../shared/domain.ts";
+import type { TaskEvent } from "../../shared/domain.ts";
 import { describe } from "./shell.ts";
 import type { Command, Shell } from "./shell.ts";
 

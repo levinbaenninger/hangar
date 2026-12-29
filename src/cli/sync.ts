@@ -1,7 +1,7 @@
 import { Clock, Context, Effect, FileSystem, Layer, Schema } from "effect";
 
-import { Machine } from "./machine.ts";
-import { Shell } from "./shell.ts";
+import { Machine } from "./system/machine.ts";
+import { Shell } from "./system/shell.ts";
 
 const Health = Schema.Struct({
   watcher: Schema.optionalKey(

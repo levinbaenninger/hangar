@@ -2,11 +2,11 @@ import { Context, Effect, FileSystem, Layer, Path } from "effect";
 
 import type { Contents as FileContents, Readable } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
-import { makeDefinitions } from "./definitions.ts";
-import { Lists } from "./lists.ts";
-import { Machine } from "./machine.ts";
-import type { Unreadable } from "./shell.ts";
-import { Skills, bundledName } from "./skills.ts";
+import { makeDefinitions } from "./agents/definitions.ts";
+import { Skills, bundledName } from "./agents/skills.ts";
+import { Lists } from "./lists/lists.ts";
+import { Machine } from "./system/machine.ts";
+import type { Unreadable } from "./system/shell.ts";
 
 const maxBytes = 300_000;
 const maxFiles = 400;

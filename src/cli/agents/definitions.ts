@@ -1,8 +1,8 @@
 import { Effect, Schema } from "effect";
 import { stringify } from "smol-toml";
 
-import { makeReadData } from "./data.ts";
-import { Lists } from "./lists.ts";
+import { Lists } from "../lists/lists.ts";
+import { makeReadData } from "../system/files.ts";
 
 const secretName =
   /key|token|secret|passw|pwd|auth|credential|cookie|session|bearer/iu;

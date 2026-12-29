@@ -2,14 +2,14 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref, Stream } from "effect";
 
-import { hurdleOf, pickCask, wayOf } from "../src/cli/casks.ts";
+import { mask } from "../src/cli/agents/definitions.ts";
 import { Changes } from "../src/cli/changes.ts";
 import { Contents } from "../src/cli/contents.ts";
-import { mask } from "../src/cli/definitions.ts";
+import { hurdleOf, pickCask, wayOf } from "../src/cli/homebrew/casks.ts";
 import { Inventory } from "../src/cli/inventory.ts";
-import { Permission } from "../src/cli/permission.ts";
-import { Shell } from "../src/cli/shell.ts";
-import { asEvents } from "../src/cli/tasks.ts";
+import { Permission } from "../src/cli/mac/permission.ts";
+import { Shell } from "../src/cli/system/shell.ts";
+import { asEvents } from "../src/cli/system/tasks.ts";
 import type { ItemKey, Kind } from "../src/shared/domain.ts";
 import { addPstack, cask, makeMachine, packageCask } from "./fixture.ts";
 

@@ -6,10 +6,10 @@ import {
   Protocol,
   profileTitle,
   shortName,
-} from "../shared/domain.ts";
-import type { Kind } from "../shared/domain.ts";
-import { Machine } from "./machine.ts";
-import { Unreadable } from "./shell.ts";
+} from "../../shared/domain.ts";
+import type { Kind } from "../../shared/domain.ts";
+import { Machine } from "../system/machine.ts";
+import { Unreadable } from "../system/shell.ts";
 
 const Names = Schema.Record(Schema.String, Schema.String).pipe(
   Schema.withDecodingDefaultKey(Effect.succeed({}))

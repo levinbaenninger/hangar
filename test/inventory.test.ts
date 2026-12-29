@@ -4,7 +4,7 @@ import { Effect, Ref, Stream } from "effect";
 import { TestClock } from "effect/testing";
 
 import { Inventory } from "../src/cli/inventory.ts";
-import { Lists } from "../src/cli/lists.ts";
+import { Lists } from "../src/cli/lists/lists.ts";
 import { Setup } from "../src/cli/setup.ts";
 import { Sync } from "../src/cli/sync.ts";
 import type { ItemState, Kind } from "../src/shared/domain.ts";

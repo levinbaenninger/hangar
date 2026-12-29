@@ -23,15 +23,19 @@ import type {
 } from "../shared/domain.ts";
 import { ListLine, canHaveProfile, shortName } from "../shared/domain.ts";
 import { DotError } from "../shared/rpc.ts";
-import { Artifacts, Casks, appsOf } from "./casks.ts";
-import { makeReadData } from "./data.ts";
-import { maskWord } from "./definitions.ts";
-import { McpServer as McpServerSchema, Lists, agentsLine } from "./lists.ts";
-import type { McpServer } from "./lists.ts";
-import { Machine } from "./machine.ts";
-import { Shell, Unreadable } from "./shell.ts";
-import type { Command } from "./shell.ts";
-import { Skills, bundledName } from "./skills.ts";
+import { maskWord } from "./agents/definitions.ts";
+import { Skills, bundledName } from "./agents/skills.ts";
+import { Artifacts, Casks, appsOf } from "./homebrew/casks.ts";
+import {
+  McpServer as McpServerSchema,
+  Lists,
+  agentsLine,
+} from "./lists/lists.ts";
+import type { McpServer } from "./lists/lists.ts";
+import { makeReadData } from "./system/files.ts";
+import { Machine } from "./system/machine.ts";
+import { Shell, Unreadable } from "./system/shell.ts";
+import type { Command } from "./system/shell.ts";
 
 type Notes = Readonly<Record<string, string>>;
 

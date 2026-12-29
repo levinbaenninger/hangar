@@ -3,8 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Stream } from "effect";
 
 import { Setup } from "../src/cli/setup.ts";
-import { Shell } from "../src/cli/shell.ts";
-import { asEvents } from "../src/cli/tasks.ts";
+import { Shell } from "../src/cli/system/shell.ts";
+import { asEvents } from "../src/cli/system/tasks.ts";
 import { makeMachine } from "./fixture.ts";
 
 type Machine = Effect.Success<ReturnType<typeof makeMachine>>;
