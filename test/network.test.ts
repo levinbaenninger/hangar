@@ -40,6 +40,30 @@ describe("what other machines can open", () => {
     }).pipe(Effect.provide(NodeServices.layer))
   );
 
+  it.effect("finds the ports of Linux, without those of the system", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine({
+        answers: {
+          "ps -o pid=,comm= -p 4000001,4000002":
+            "4000001 /usr/bin/node\n4000002 /usr/sbin/sshd\n",
+          "ss -Htlnp": `LISTEN 0 511 127.0.0.1:5173 0.0.0.0:* users:(("node",pid=4000001,fd=3))
+LISTEN 0 511 100.0.0.1:8080 0.0.0.0:* users:(("node",pid=4000001,fd=4))
+LISTEN 0 511 [::]:22 [::]:* users:(("sshd",pid=4000002,fd=4))`,
+        },
+        isMac: false,
+      });
+      const { ports } = yield* Network.use((network) => network.overview).pipe(
+        Effect.provide(machine.layer)
+      );
+      const node = { isApp: false, isOnLan: false, program: "node" };
+
+      expect(ports).toStrictEqual([
+        { ...node, port: 5173, url: null },
+        { ...node, port: 8080, url: "http://mac:8080" },
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer))
+  );
+
   it("reads the listeners of Linux, and skips other users' programs", () => {
     const output = `LISTEN 0 511 127.0.0.1:35631 0.0.0.0:* users:(("cloudflared",pid=12,fd=3))
 LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:*
