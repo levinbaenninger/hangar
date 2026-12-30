@@ -39,7 +39,7 @@ Hangar is young and made for one person's setup first. Expect rough edges.
 
 ```sh
 mkdir -p ~/.local/bin
-curl -fsSL https://source.tanstack.com/levinbaenninger/hangar/raw/main/bin/hangar -o ~/.local/bin/hangar
+curl -fsSL https://raw.githubusercontent.com/levinbaenninger/hangar/main/bin/hangar -o ~/.local/bin/hangar
 chmod +x ~/.local/bin/hangar
 hangar
 ```

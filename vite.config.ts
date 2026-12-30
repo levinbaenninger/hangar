@@ -20,12 +20,7 @@ export default defineConfig({
   lint: {
     env: core.env,
     extends: [core, ultraciteSolid, vitest, effect],
-    ignorePatterns: [
-      ...(core.ignorePatterns ?? []),
-      ...copied,
-      // They import @tanstack-source/ci, which only Source has. `src ci plan` checks them.
-      ".source/**",
-    ],
+    ignorePatterns: [...(core.ignorePatterns ?? []), ...copied],
     options: { typeAware: true, typeCheck: true },
     overrides: [
       {
