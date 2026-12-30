@@ -16,7 +16,7 @@ if [ ! -f "$home/hangar.mjs" ] || [ ! -x "$node" ]; then
       VP_HOME="$HOME/.vite-plus" VP_NODE_MANAGER=yes bash
   fi
   if [ ! -d "$home/source" ]; then
-    git clone https://github.com/levinbaenninger/hangar.git "$home/source"
+    git clone https://source.tanstack.com/levinbaenninger/hangar.git "$home/source"
   fi
   (cd "$home/source" && vp install && vp run deploy)
 fi
